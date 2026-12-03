@@ -628,23 +628,29 @@
         @media (max-width: 600px) { .notif-panel { position: fixed; left: 12px; right: 12px; top: 70px; width: auto; } }
         @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
-        /* ---- Kutlama rozeti (temanın vurgu rengini kullanır) ---- */
-        .celeb-canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 170; }
-        .celeb-flash { position: fixed; inset: 0; pointer-events: none; z-index: 169; box-shadow: inset 0 0 140px 30px rgba(var(--timer-rgb),0.5); animation: celebFlash 1s ease-out forwards; }
-        @keyframes celebFlash { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
-        .celeb-badge { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 180; display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: none; animation: celebLife 2.1s ease forwards; }
-        .celeb-badge.celeb-big { animation-duration: 2.7s; }
-        .celeb-icon { position: relative; width: 84px; height: 84px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--accent-color), var(--accent-hover)); box-shadow: 0 0 0 6px rgba(var(--accent-rgb),0.18), 0 12px 40px rgba(var(--accent-rgb),0.55); animation: celebPop 0.55s cubic-bezier(0.2,1.6,0.4,1) both; }
-        .celeb-icon::before, .celeb-icon::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--accent-color); animation: celebRing 1.1s ease-out 0.1s both; }
-        .celeb-icon::after { animation-delay: 0.35s; }
-        .celeb-text { padding: 9px 20px; border-radius: 999px; background-color: var(--container-bg); border: 1px solid var(--accent-color); color: var(--text-color); font-size: 16px; font-weight: 800; box-shadow: 0 8px 30px rgba(var(--accent-rgb),0.35); animation: celebText 0.5s ease 0.15s both; }
-        [data-theme="cyberpunk"] .celeb-text { text-transform: uppercase; letter-spacing: 0.08em; box-shadow: 0 0 20px rgba(var(--accent-rgb),0.6); }
-        [data-theme="cyberpunk"] .celeb-icon { box-shadow: 0 0 0 4px rgba(var(--accent-rgb),0.25), 0 0 40px rgba(var(--accent-rgb),0.8); }
-        @keyframes celebLife { 0% { opacity: 1; transform: translate(-50%,-50%); } 75% { opacity: 1; transform: translate(-50%,-50%); } 100% { opacity: 0; transform: translate(-50%,-70%); } }
-        @keyframes celebPop { 0% { transform: scale(0) rotate(-30deg); } 100% { transform: scale(1) rotate(0); } }
-        @keyframes celebRing { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(2.4); opacity: 0; } }
-        @keyframes celebText { from { opacity: 0; transform: translateY(8px) scale(0.9); } to { opacity: 1; transform: none; } }
-        @media (prefers-reduced-motion: reduce) { .celeb-icon, .celeb-text { animation: none; } .celeb-icon::before, .celeb-icon::after { display: none; } }
+        /* ---- Kutlama bildirim çubuğu & hafif parçacık katmanı (Studio UI uyumlu, GPU-composited) ---- */
+        .celeb-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 195; }
+        .celeb-badge { position: fixed; left: 50%; top: 20px; transform: translate3d(-50%, 0, 0); z-index: 205; display: inline-flex; align-items: center; gap: 10px; padding: 9px 16px 9px 11px; border-radius: 999px; background-color: var(--container-bg); border: 1px solid rgba(var(--accent-rgb), 0.35); color: var(--text-color); box-shadow: 0 10px 28px rgba(0,0,0,0.14), 0 0 0 1px rgba(var(--accent-rgb), 0.08); pointer-events: none; will-change: transform, opacity; animation: celebPill 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .celeb-badge.celeb-big { padding: 11px 20px 11px 13px; border-color: var(--accent-color); animation-duration: 2.6s; }
+        [data-theme="dark"] .celeb-badge, [data-theme="soft"] .celeb-badge, [data-theme="cyberpunk"] .celeb-badge { box-shadow: 0 12px 32px rgba(0,0,0,0.45), 0 0 0 1px rgba(var(--accent-rgb), 0.16); }
+        .celeb-icon { width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-color); color: #fff; }
+        .celeb-badge.celeb-big .celeb-icon { width: 30px; height: 30px; }
+        .celeb-icon svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+        .celeb-badge.celeb-big .celeb-icon svg { width: 17px; height: 17px; }
+        .celeb-check-path { stroke-dasharray: 28; stroke-dashoffset: 28; animation: celebCheckDraw 0.38s ease-out 0.1s forwards; }
+        .celeb-text { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+        .celeb-badge.celeb-big .celeb-text { font-size: 14.5px; }
+        @keyframes celebPill {
+            0%   { opacity: 0; transform: translate3d(-50%, -14px, 0) scale(0.94); }
+            12%  { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+            84%  { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+            100% { opacity: 0; transform: translate3d(-50%, -8px, 0) scale(0.97); }
+        }
+        @keyframes celebCheckDraw { to { stroke-dashoffset: 0; } }
+        @media (prefers-reduced-motion: reduce) {
+            .celeb-badge { animation: none; }
+            .celeb-check-path { stroke-dashoffset: 0; animation: none; }
+        }
 
         /* ===== GİRİŞ EKRANI ===== */
         .auth-gate { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; padding: 20px; background-color: var(--bg-color); }
@@ -2706,223 +2712,137 @@
             return { color: '#6366f1', bg: 'rgba(99,102,241,0.12)', border: 'rgba(99,102,241,0.32)' };
         }
 
-        /* ---- Kutlama efekti: temaya göre renk/şekil/fizik, 3 seviye (small / medium / big) ---- */
+        /* ---- Hafif & Studio UI uyumlu kutlama sistemi (60fps, sıfır kasma) ---- */
         const CELEBRATE_THEMES = {
-            light:     { colors: ['#08a68b','#3b82f6','#f59e0b','#a855f7','#22c55e'], shapes: ['circle','square'], gravity: 1,    decay: 0.9,  scalar: 1,    speed: 1 },
-            dark:      { colors: ['#2ee6c4','#6366f1','#22d3ee','#a7f3d0','#ffffff'], shapes: ['star','circle'],   gravity: 0.9,  decay: 0.91, scalar: 1,    speed: 1 },
-            sepia:     { colors: ['#b5692c','#d9a066','#8a9a5b','#c9892f','#7a5230'], shapes: ['circle','square'], gravity: 1.1,  decay: 0.88, scalar: 0.95, speed: 0.85 },
-            soft:      { colors: ['#ff5a5a','#d32f2f','#ffffff','#ff9e9e','#9e9e9e'], shapes: ['square','circle'], gravity: 1.1,  decay: 0.9,  scalar: 1,    speed: 0.95 },
-            cyberpunk: { colors: ['#ff3d7f','#05d9e8','#f9f002','#b967ff','#ffffff'], shapes: ['square'],          gravity: 1.2,  decay: 0.88, scalar: 0.9,  speed: 1.15 }
+            light:     ['#0abfa0', '#2563eb', '#10b981', '#f59e0b'],
+            dark:      ['#2ee6c4', '#60a5fa', '#34d399', '#fbbf24'],
+            sepia:     ['#b5692c', '#8a9a5b', '#c9892f', '#d9a066'],
+            soft:      ['#ff5a5a', '#e5e7eb', '#fb923c', '#f87171'],
+            cyberpunk: ['#ff3d7f', '#05d9e8', '#a855f7', '#f9f002']
         };
         const CELEBRATE_RANK = { small: 1, medium: 2, big: 3 };
         let celebrateLast = { t: 0, rank: 0 };
+        let celebRafId = 0;
+        let celebCanvasEl = null;
+        let celebBadgeTimer = 0;
 
-        function showCelebrationBadge(message, level, icon) {
+        function showCelebrationBadge(message, level) {
             if (!message) return;
-            const old = document.getElementById('celebBadge'); if (old) old.remove();
+            const old = document.getElementById('celebBadge');
+            if (old) old.remove();
+            clearTimeout(celebBadgeTimer);
+
             const el = document.createElement('div');
-            el.id = 'celebBadge'; el.className = 'celeb-badge celeb-' + level;
+            el.id = 'celebBadge';
+            el.className = 'celeb-badge celeb-' + level;
             el.setAttribute('role', 'status');
-            el.innerHTML = '<div class="celeb-icon"></div><div class="celeb-text"></div>';
-            el.querySelector('.celeb-icon').textContent = icon || (level === 'big' ? '🏆' : '✓');
+            const svg = level === 'big'
+                ? '<svg viewBox="0 0 24 24"><path class="celeb-check-path" d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6m12 5h1.5a2.5 2.5 0 0 0 0-5H18M6 4h12v6a6 6 0 0 1-12 0V4Zm6 12v4m-4 0h8"/></svg>'
+                : '<svg viewBox="0 0 24 24"><path class="celeb-check-path" d="M5 13l4.5 4.5L19 7.5"/></svg>';
+            el.innerHTML = `<span class="celeb-icon" aria-hidden="true">${svg}</span><span class="celeb-text"></span>`;
             el.querySelector('.celeb-text').textContent = message;
             document.body.appendChild(el);
-            setTimeout(() => el.remove(), level === 'big' ? 2700 : 2100);
+            celebBadgeTimer = setTimeout(() => el.remove(), level === 'big' ? 2650 : 2150);
         }
 
-        const CELEB_EFFECTS = ['confetti', 'neuron', 'wave'];   // orta/büyük kutlamada rastgele biri seçilir
-        let celebLastEffect = '';
+        // Tek paylaşımlı, 1x DPR, shadowBlur/gradient içermeyen ultra hafif parçacık motoru
+        function runMicroBurst(level, colors) {
+            if (celebRafId) { cancelAnimationFrame(celebRafId); celebRafId = 0; }
+            if (celebCanvasEl) { celebCanvasEl.remove(); celebCanvasEl = null; }
 
-        function celebThemeColors() {
-            const cs = getComputedStyle(document.body), theme = document.body.getAttribute('data-theme') || 'light';
-            return {
-                rgb: (cs.getPropertyValue('--timer-rgb') || '10,191,160').trim(),
-                color: (cs.getPropertyValue('--timer-color') || '#0abfa0').trim(),
-                dark: ['dark', 'soft', 'cyberpunk'].indexOf(theme) !== -1
-            };
-        }
-
-        // Tam ekran, tıklamayı engellemeyen geçici canvas; draw(ctx, w, h, t_ms, fade) her karede çağrılır
-        function runCelebCanvas(dur, draw) {
-            const cv = document.createElement('canvas'); cv.className = 'celeb-canvas';
-            const dpr = Math.min(window.devicePixelRatio || 1, 2), w = window.innerWidth, h = window.innerHeight;
-            cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+            const w = window.innerWidth, h = window.innerHeight;
+            const cv = document.createElement('canvas');
+            cv.className = 'celeb-canvas';
+            // 1x DPR: mobil ve yüksek DPI ekranlarda 4x daha az piksel işler, kasma sıfırlanır
+            cv.width = w;
+            cv.height = h;
             document.body.appendChild(cv);
-            const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
-            const t0 = performance.now();
-            (function frame(now) {
-                const t = now - t0;
-                if (t >= dur) { cv.remove(); return; }
+            celebCanvasEl = cv;
+
+            const ctx = cv.getContext('2d', { alpha: true, desynchronized: true }) || cv.getContext('2d');
+            const count = level === 'big' ? 38 : (level === 'medium' ? 22 : 12);
+            const dur = level === 'big' ? 1250 : (level === 'medium' ? 920 : 620);
+            const ox = w * 0.5;
+            const oy = level === 'small' ? h * 0.14 : 44;
+
+            const parts = new Array(count);
+            for (let i = 0; i < count; i++) {
+                const spread = level === 'big' ? Math.PI * 1.15 : Math.PI * 0.9;
+                const angle = Math.PI * 0.5 + (Math.random() - 0.5) * spread;
+                const speed = (level === 'big' ? 220 : 170) + Math.random() * (level === 'big' ? 280 : 190);
+                parts[i] = {
+                    x: ox + (Math.random() - 0.5) * (level === 'big' ? 110 : 56),
+                    y: oy + (Math.random() - 0.5) * 10,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed * 0.65 - (level === 'big' ? 150 : 95),
+                    w: 4 + Math.random() * 4,
+                    h: 2.5 + Math.random() * 2.5,
+                    rot: Math.random() * Math.PI * 2,
+                    vrot: (Math.random() - 0.5) * 9,
+                    col: colors[i % colors.length],
+                    circle: (i % 3) === 0
+                };
+            }
+
+            let t0 = 0, prev = 0;
+            function frame(now) {
+                if (!t0) { t0 = now; prev = now; }
+                const elapsed = now - t0;
+                if (elapsed >= dur) {
+                    celebRafId = 0;
+                    if (celebCanvasEl) { celebCanvasEl.remove(); celebCanvasEl = null; }
+                    return;
+                }
+                const dt = Math.min((now - prev) * 0.001, 0.04);
+                prev = now;
+                const progress = elapsed / dur;
+                const alpha = progress > 0.55 ? Math.max(0, 1 - (progress - 0.55) / 0.45) : 1;
+
                 ctx.clearRect(0, 0, w, h);
-                ctx.globalAlpha = 1; ctx.shadowBlur = 0;
-                draw(ctx, w, h, t, t > dur - 500 ? (dur - t) / 500 : 1);
-                requestAnimationFrame(frame);
-            })(t0);
-        }
+                ctx.globalAlpha = alpha;
+                const drag = Math.pow(0.92, dt * 60);
+                const grav = 620 * dt;
 
-        /* Efekt 2 — Nöron ağı: merkezden başlayan bir sinyal, bağlantılar boyunca yayılıp düğümleri tek tek yakar */
-        function celebNeuron(level) {
-            const c = celebThemeColors(), big = level === 'big';
-            const w = window.innerWidth, h = window.innerHeight, cx = w / 2, cy = h * 0.34;
-            const R = Math.min(w, h) * (big ? 0.62 : 0.5), count = big ? 44 : 30, dur = big ? 2700 : 2200;
-            const nodes = [{ x: cx, y: cy, r: 7, t: 0, p: -1 }];
-            for (let i = 1; i < count; i++) {
-                const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * R * 1.25;
-                nodes.push({
-                    x: Math.max(14, Math.min(w - 14, cx + Math.cos(a) * d * 1.35)),
-                    y: Math.max(14, Math.min(h - 14, cy + Math.sin(a) * d)),
-                    r: 2.5 + Math.random() * 2, t: Infinity, p: -1
-                });
-            }
-            const adj = nodes.map(() => []), edges = [], seen = new Set();
-            nodes.forEach((a, i) => {
-                nodes.map((b, j) => ({ j, d: i === j ? Infinity : Math.hypot(a.x - b.x, a.y - b.y) }))
-                    .sort((m, n) => m.d - n.d).slice(0, i === 0 ? 5 : 3)
-                    .forEach(({ j, d }) => {
-                        const key = i < j ? i + '-' + j : j + '-' + i;
-                        if (seen.has(key)) return; seen.add(key);
-                        adj[i].push([j, d]); adj[j].push([i, d]); edges.push([i, j]);
-                    });
-            });
-            // sinyalin her düğüme ne zaman ulaşacağı (en kısa yol)
-            const speed = 0.6, done = new Array(count).fill(false);
-            for (let k = 0; k < count; k++) {
-                let u = -1;
-                for (let i = 0; i < count; i++) if (!done[i] && (u < 0 || nodes[i].t < nodes[u].t)) u = i;
-                if (u < 0 || !isFinite(nodes[u].t)) break;
-                done[u] = true;
-                adj[u].forEach(([v, len]) => {
-                    const nt = nodes[u].t + len / speed + 35;
-                    if (nt < nodes[v].t) { nodes[v].t = nt; nodes[v].p = u; }
-                });
-            }
-            let maxT = 0; nodes.forEach(n => { if (isFinite(n.t) && n.t > maxT) maxT = n.t; });
-            const sc = maxT > dur - 800 ? (dur - 800) / maxT : 1;
-            nodes.forEach(n => { if (isFinite(n.t)) n.t *= sc; });
+                for (let i = 0; i < count; i++) {
+                    const p = parts[i];
+                    p.vx *= drag;
+                    p.vy = p.vy * drag + grav;
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.rot += p.vrot * dt;
 
-            runCelebCanvas(dur, (ctx, w, h, t, fade) => {
-                ctx.globalCompositeOperation = c.dark ? 'lighter' : 'source-over';
-                ctx.lineCap = 'round';
-                if (t < 700) {   // ilk kıvılcım parlaması
-                    const k = 1 - t / 700, g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 320);
-                    g.addColorStop(0, `rgba(${c.rgb},${0.45 * k})`); g.addColorStop(1, `rgba(${c.rgb},0)`);
-                    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 320, 0, Math.PI * 2); ctx.fill();
-                }
-                ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${c.rgb},${0.13 * fade})`;   // soluk ağ
-                edges.forEach(([a, b]) => {
-                    const A = nodes[a], B = nodes[b];
-                    if (!isFinite(A.t) || !isFinite(B.t) || t < Math.min(A.t, B.t)) return;
-                    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
-                });
-                for (let i = 1; i < count; i++) {   // ilerleyen sinyal
-                    const n = nodes[i]; if (!isFinite(n.t) || n.p < 0) continue;
-                    const p = nodes[n.p], pr = (t - p.t) / (n.t - p.t); if (pr <= 0) continue;
-                    const q = Math.min(pr, 1), hx = p.x + (n.x - p.x) * q, hy = p.y + (n.y - p.y) * q;
-                    const a = (pr < 1 ? 0.8 : Math.max(0.2, 0.8 - (t - n.t) / 1100)) * fade;
-                    ctx.strokeStyle = `rgba(${c.rgb},${a})`; ctx.lineWidth = 2;
-                    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(hx, hy); ctx.stroke();
-                    if (pr < 1) {
-                        ctx.globalAlpha = fade; ctx.fillStyle = c.color; ctx.shadowColor = c.color; ctx.shadowBlur = 14;
-                        ctx.beginPath(); ctx.arc(hx, hy, 3, 0, Math.PI * 2); ctx.fill();
-                        ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+                    ctx.fillStyle = p.col;
+                    if (p.circle) {
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.h, 0, 6.28318);
+                        ctx.fill();
+                    } else {
+                        ctx.save();
+                        ctx.translate(p.x, p.y);
+                        ctx.rotate(p.rot);
+                        ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+                        ctx.restore();
                     }
                 }
-                nodes.forEach((n, i) => {   // yanan düğümler
-                    if (!isFinite(n.t) || t < n.t) return;
-                    const age = t - n.t, life = i === 0 ? 800 : 550, ra = Math.max(0, 1 - age / life) * fade;
-                    if (ra > 0) {
-                        ctx.strokeStyle = `rgba(${c.rgb},${0.8 * ra})`; ctx.lineWidth = 1.5;
-                        ctx.beginPath(); ctx.arc(n.x, n.y, n.r + age * (i === 0 ? 0.18 : 0.045), 0, Math.PI * 2); ctx.stroke();
-                    }
-                    ctx.globalAlpha = fade * (age < 150 ? 1 : 0.85); ctx.fillStyle = c.color; ctx.shadowColor = c.color; ctx.shadowBlur = 12;
-                    ctx.beginPath(); ctx.arc(n.x, n.y, n.r * (age < 200 ? 1 + (1 - age / 200) * 0.8 : 1), 0, Math.PI * 2); ctx.fill();
-                    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
-                });
-            });
+                celebRafId = requestAnimationFrame(frame);
+            }
+            celebRafId = requestAnimationFrame(frame);
         }
 
-        /* Efekt 3 — Enerji dalgası: kenarlardan parlama, genişleyen şok halkaları ve dışa saçılan kıvılcımlar */
-        function celebWave(level, th) {
-            const c = celebThemeColors(), big = level === 'big';
-            const flash = document.createElement('div'); flash.className = 'celeb-flash';
-            document.body.appendChild(flash); setTimeout(() => flash.remove(), 1100);
-            const cx = window.innerWidth / 2, cy = window.innerHeight * 0.34, maxR = Math.hypot(window.innerWidth, window.innerHeight) * 0.62;
-            const sparks = [], n = big ? 110 : 70, dur = big ? 2400 : 1900;
-            for (let i = 0; i < n; i++) sparks.push({ a: Math.random() * Math.PI * 2, sp: 250 + Math.random() * 750, life: 900 + Math.random() * 700, col: th.colors[i % th.colors.length], w: 1.5 + Math.random() * 2 });
-
-            runCelebCanvas(dur, (ctx, w, h, t, fade) => {
-                ctx.globalCompositeOperation = c.dark ? 'lighter' : 'source-over';
-                ctx.lineCap = 'round';
-                if (t < 350) {   // merkez parlaması
-                    const k = 1 - t / 350, g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 200);
-                    g.addColorStop(0, `rgba(${c.rgb},${0.6 * k})`); g.addColorStop(1, `rgba(${c.rgb},0)`);
-                    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 200, 0, Math.PI * 2); ctx.fill();
-                }
-                [0, 140, 300].forEach(d => {   // şok halkaları
-                    const k = (t - d) / 1100; if (k <= 0 || k >= 1) return;
-                    const e = 1 - Math.pow(1 - k, 3);
-                    ctx.strokeStyle = `rgba(${c.rgb},${0.65 * (1 - k) * fade})`; ctx.lineWidth = 2 + 10 * (1 - k);
-                    ctx.beginPath(); ctx.arc(cx, cy, e * maxR, 0, Math.PI * 2); ctx.stroke();
-                });
-                const dist = (s, tt) => s.sp * 0.8 * (1 - Math.exp(-Math.max(tt, 0) / 380));
-                sparks.forEach(s => {   // kıvılcımlar
-                    const k = t / s.life; if (k >= 1) return;
-                    const d1 = dist(s, t), d0 = dist(s, t - 60), g1 = t * t * 0.00008, g0 = Math.max(t - 60, 0) * Math.max(t - 60, 0) * 0.00008;
-                    ctx.strokeStyle = s.col; ctx.globalAlpha = (1 - k) * fade; ctx.lineWidth = s.w;
-                    ctx.beginPath();
-                    ctx.moveTo(cx + Math.cos(s.a) * d0, cy + Math.sin(s.a) * d0 + g0);
-                    ctx.lineTo(cx + Math.cos(s.a) * d1, cy + Math.sin(s.a) * d1 + g1);
-                    ctx.stroke();
-                });
-                ctx.globalAlpha = 1;
-            });
-        }
-
-        // level: 'small' | 'medium' (varsayılan) | 'big';  message: ekranda gösterilecek kısa metin (isteğe bağlı)
+        // level: 'small' | 'medium' (varsayılan) | 'big';  message: üstte görünecek kısa metin (isteğe bağlı)
         function triggerConfetti(level, message) {
             if (!CELEBRATE_RANK[level]) level = 'medium';
             const rank = CELEBRATE_RANK[level], now = Date.now();
-            if (now - celebrateLast.t < 1000 && rank <= celebrateLast.rank) return;   // aynı anda iki kutlama üst üste binmesin
+            if (now - celebrateLast.t < 750 && rank <= celebrateLast.rank) return;
             celebrateLast = { t: now, rank };
 
-            let effect = 'confetti';
-            if (level !== 'small') {   // aynı efekt arka arkaya gelmesin
-                const pool = CELEB_EFFECTS.filter(e => e !== celebLastEffect);
-                effect = pool[Math.floor(Math.random() * pool.length)];
-                celebLastEffect = effect;
-            }
-            const icon = effect === 'neuron' ? '🧠' : effect === 'wave' ? '⚡' : (level === 'big' ? '🏆' : '✓');
-            showCelebrationBadge(message, level, icon);
+            showCelebrationBadge(message, level);
             if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            try { if (navigator.vibrate) navigator.vibrate(level === 'big' ? [40, 60, 40, 60, 90] : [25, 40, 45]); } catch (e) {}
+            try { if (navigator.vibrate) navigator.vibrate(level === 'big' ? [25, 45, 35] : 18); } catch (e) {}
 
-            const th = CELEBRATE_THEMES[document.body.getAttribute('data-theme')] || CELEBRATE_THEMES.light, v = th.speed;
-            const fire = (o) => { if (typeof confetti === 'function') confetti(Object.assign({ colors: th.colors, shapes: th.shapes, gravity: th.gravity, decay: th.decay, scalar: th.scalar, ticks: 220, disableForReducedMotion: true }, o)); };
-            const sideCannons = () => setTimeout(() => {
-                fire({ particleCount: 40, angle: 60,  spread: 55, startVelocity: 60 * v, origin: { x: 0, y: 0.75 } });
-                fire({ particleCount: 40, angle: 120, spread: 55, startVelocity: 60 * v, origin: { x: 1, y: 0.75 } });
-            }, 180);
-
-            if (level === 'small') {
-                fire({ particleCount: 60, spread: 70, startVelocity: 38 * v, origin: { y: 0.65 } });
-                return;
-            }
-            if (effect === 'neuron') celebNeuron(level);
-            else if (effect === 'wave') celebWave(level, th);
-            else {   // klasik: merkezden üç katmanlı patlama
-                fire({ particleCount: 70, spread: 60,  startVelocity: 55 * v, origin: { x: 0.5, y: 0.62 } });
-                fire({ particleCount: 50, spread: 100, startVelocity: 40 * v, origin: { x: 0.5, y: 0.62 }, scalar: th.scalar * 1.2 });
-                fire({ particleCount: 30, spread: 130, startVelocity: 25 * v, origin: { x: 0.5, y: 0.62 }, scalar: th.scalar * 0.8, decay: 0.92 });
-            }
-            if (effect === 'confetti' || level === 'big') sideCannons();
-            if (level === 'big' && effect === 'confetti') {   // büyük kutlama: ekranın üstünde havai fişekler
-                const end = now + 1800;
-                const iv = setInterval(() => {
-                    if (Date.now() > end) { clearInterval(iv); return; }
-                    fire({ particleCount: 26, spread: 360, startVelocity: 24 * v, ticks: 70, gravity: th.gravity * 0.6,
-                           origin: { x: 0.15 + Math.random() * 0.7, y: 0.08 + Math.random() * 0.3 } });
-                }, 240);
-            }
+            const theme = document.body.getAttribute('data-theme') || 'light';
+            const colors = CELEBRATE_THEMES[theme] || CELEBRATE_THEMES.light;
+            runMicroBurst(level, colors);
         }
 
         /* ================= HAFTALIK PLAN & GÜNLÜK NOTLAR & ÇALIŞMA LOGLARI ================= */
