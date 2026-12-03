@@ -6781,7 +6781,7 @@
                     it.regressed = false;
                 }
 
-                // Seviye & Trend
+                // Seviye & Trend (artış/azalış yorumu yalnızca 2+ denemede tekrarlayan konular için yapılır)
                 it.typesArr = Array.from(it.types);
                 it.isChronic = it.examCount >= 2 || it.totalMisses >= 3;
                 if (it.regressed) it.severity = 'critical';
@@ -6791,9 +6791,9 @@
 
                 if (scopedExams.length >= 3) {
                     if (!it.inLastTwo && it.examCount >= 1) it.trend = 'clean';
-                    else if (it._half2 > it._half1) it.trend = 'up';
-                    else if (it._half1 > it._half2) it.trend = 'down';
-                    else it.trend = 'stable';
+                    else if (it.examCount >= 2 && it._half2 > it._half1) it.trend = 'up';
+                    else if (it.examCount >= 2 && it._half1 > it._half2) it.trend = 'down';
+                    else it.trend = it.inLatestExam ? 'latest' : 'stable';
                 } else {
                     it.trend = it.inLatestExam ? 'latest' : 'stable';
                 }
@@ -8422,7 +8422,7 @@
                 L.push('Henüz denemelerden kayıtlı eksik konu yok.');
             }
 
-            // YÖK Atlas hedef kıyas özeti (varsa trend modunda çok faydalı!)
+            // YÖK Atlas hedef kıyas özeti
             if (Array.isArray(atlasTargets) && atlasTargets.length && typeof computeUserExamAverages === 'function') {
                 const avgs = computeUserExamAverages();
                 const topTargets = atlasTargets.filter(t => t.nets).slice(0, 3);
@@ -8615,7 +8615,6 @@
                 triggerConfetti('small');
             } catch (err) {
                 console.error('AI Deneme Koçu hatası:', err);
-                const box = document.getElementById('examAiResultArea');
                 examAiBusy = false;
                 renderExamAiView(err);
                 return;
@@ -8701,7 +8700,7 @@
                             return `<div class="weekly-rec-row">
                                 <b class="tk-sub" style="color:${sc.color}; background:${sc.bg}; margin-right:0;">${escapeHtml(subjectAbbr(rec.subject))}</b>
                                 <span class="weekly-rec-txt">${escapeHtml(rec.title)}</span>
-                                ${added ? '<span class="link-chip">✓ Listede</span>' : `<button type="button" class="link-btn" onclick="addExamAiRecToRoadmap(${i})">+ Haftaya Ekle</button>`}
+                                ${added ? '<span class="link-chip">✓ Listede</span>' : `<button type="button" class="link-btn" onclick="addExamAiRecToRoadmap(${i})">+ Yapılacaklara Ekle</button>`}
                             </div>`;
                         }).join('')}
                     </div>` : '';
