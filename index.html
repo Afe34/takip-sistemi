@@ -1749,8 +1749,8 @@
                                 </select>
                                 <input type="text" id="exTopicSearch" class="ex-search-in" placeholder="Konu, ders veya deneme ara..." oninput="renderExamTopicsPanel()">
                                 <div class="ex-seg-group" role="group" aria-label="Görünüm">
-                                    <button type="button" class="ex-pill active" data-tgrp="list" onclick="setExamTopicGroupBy('list')">Liste</button>
-                                    <button type="button" class="ex-pill" data-tgrp="subject" onclick="setExamTopicGroupBy('subject')">Derse Göre</button>
+                                    <button type="button" class="ex-pill active" data-tgrp="subject" onclick="setExamTopicGroupBy('subject')">Derse Göre</button>
+                                    <button type="button" class="ex-pill" data-tgrp="list" onclick="setExamTopicGroupBy('list')">Tüm Liste</button>
                                 </div>
                             </div>
                             <div class="ex-bulk-bar" id="examTopicsBulkBar"></div>
@@ -6578,7 +6578,8 @@
         let examTopicWindow = 10;
         let examTopicStatusFilter = 'active';
         let examTopicSort = 'priority';
-        let examTopicGroupBy = 'list';
+        let examTopicGroupBy = 'subject';
+        const examExpandedTopicKeys = new Set();
         let examHistoryTypeFilter = 'ALL';
         let examTopicResolved = safeLoad('yks_exam_topic_resolved', {});
         if (!examTopicResolved || typeof examTopicResolved !== 'object') examTopicResolved = {};
@@ -6808,7 +6809,12 @@
                 return it;
             });
 
-            return { items, scopedExams };
+            const typedExamCounts = {
+                ALL: scopedExams.length,
+                TYT: scopedExams.filter(e => e.type === 'TYT').length,
+                AYT: scopedExams.filter(e => e.type === 'AYT').length
+            };
+            return { items, scopedExams, typedExamCounts };
         }
 
         function toggleExamTopicResolved(btn) {
@@ -7935,85 +7941,142 @@
             showToast({ title: `${candidates.length} kritik konu Bu Haftaya eklendi`, body: candidates.map(c => c.topic).join(', '), tab: 'roadmap' });
         }
 
-        function renderExamTopicCardHTML(it) {
-            const sc = getSubjectColor(it.subject);
-            const sevPill = it.resolved
-                ? '<span class="ex-sev-pill resolved">✅ Kapatıldı</span>'
-                : (it.regressed
-                    ? '<span class="ex-sev-pill regressed">⚠️ Tekrar Kaçtı</span>'
-                    : (it.severity === 'critical'
-                        ? '<span class="ex-sev-pill critical">🔴 Kritik / Kronik</span>'
-                        : (it.severity === 'repeat'
-                            ? '<span class="ex-sev-pill repeat">🟠 Tekrarlayan</span>'
-                            : '<span class="ex-sev-pill once">🟡 Tek Seferlik</span>')));
+        function toggleExamTopicExpand(key) {
+            if (!key) return;
+            if (examExpandedTopicKeys.has(key)) examExpandedTopicKeys.delete(key);
+            else examExpandedTopicKeys.add(key);
+            renderExamTopicsPanel();
+        }
 
-            let trendPill = '';
-            if (!it.resolved) {
-                if (it.trend === 'clean') trendPill = '<span class="ex-trend-pill clean">✓ Son 2 denemede temiz</span>';
-                else if (it.trend === 'up') trendPill = '<span class="ex-trend-pill up">↑ Hata artıyor</span>';
-                else if (it.trend === 'down') trendPill = '<span class="ex-trend-pill down">↓ Azalıyor</span>';
-                else if (it.inLatestExam) trendPill = '<span class="ex-trend-pill latest">🆕 Son denemede kaçtı</span>';
+        function renderExamTopicCardHTML(it, ctx) {
+            const c = ctx || {};
+            const isOpen = examExpandedTopicKeys.has(it.key);
+            const sc = getSubjectColor(it.subject);
+            const globalPct = c.globalMissSum > 0 ? Math.max(1, Math.round((it.totalMisses / c.globalMissSum) * 100)) : 0;
+            const subjPct = c.subjMissSum > 0 ? Math.max(1, Math.round((it.totalMisses / c.subjMissSum) * 100)) : globalPct;
+            const displayPct = c.inSubjectGroup ? subjPct : globalPct;
+
+            // Başlık satırında yalnızca gerçekten kritik olan kısa işaretler gösterilir
+            let statusFlag = '';
+            if (it.resolved) statusFlag = '<span class="ex-sev-pill resolved">✅ Kapatıldı</span>';
+            else if (it.regressed) statusFlag = '<span class="ex-sev-pill regressed">⚠️ Tekrar</span>';
+            else if (it.isChronic) statusFlag = '<span class="ex-sev-pill critical">🔥 Kronik</span>';
+
+            // Kompakt sağ özet: Yanlış/boş veya soru sayısı + yüzde oranı
+            const shortRatioTxt = it.hasWB
+                ? `${it.wrongTotal}Y${it.blankTotal ? ' ' + it.blankTotal + 'B' : ''}`
+                : `${it.totalMisses} soru`;
+
+            // Açılır detay bölümü (yalnızca tıklanınca render edilir)
+            let detailHtml = '';
+            if (isOpen) {
+                const relevantExamTotal = it.typesArr.length === 1
+                    ? ((c.typedExamCounts && c.typedExamCounts[it.typesArr[0]]) || it.examCount)
+                    : ((c.typedExamCounts && c.typedExamCounts.ALL) || it.examCount);
+                const examFreqPct = relevantExamTotal > 0 ? Math.round((it.examCount / relevantExamTotal) * 100) : 100;
+
+                const wbDetail = it.hasWB
+                    ? `<b>${it.wrongTotal}</b> yanlış · <b>${it.blankTotal}</b> boş`
+                    : `Toplam <b>${it.totalMisses}</b> kaçırılan soru`;
+
+                const shareDetail = (c.inSubjectGroup && subjPct !== globalPct)
+                    ? `Ders içi <b>%${subjPct}</b> · Genel <b>%${globalPct}</b>`
+                    : `Toplam eksiklerin <b>%${globalPct}</b>'i`;
+
+                const currBadges = it.currState
+                    ? `<span class="ex-meta-pill" title="Müfredat Matrisi durumu">📚 ${it.currState.konu ? 'Konu ✓' : 'Konu ✗'} · ${it.currState.soru ? 'Soru ✓' : 'Soru ✗'} · ${it.currState.tekrar ? 'Tekrar ✓' : 'Tekrar ✗'}</span>`
+                    : '';
+
+                const examHistoryPills = it.exams.slice().reverse().map(ex =>
+                    `<span class="ex-occ-pill"><b>${escapeHtml(ex.type)}</b> ${escapeHtml(ex.name)} <small>${formatDateForDisplay(ex.date)} · ${ex.wrong || ex.blank ? `${ex.wrong}Y ${ex.blank}B` : '×' + ex.count}</small></span>`
+                ).join('');
+
+                detailHtml = `
+                    <div class="ex-acc-body" onclick="event.stopPropagation()">
+                        <div class="ex-acc-metrics">
+                            <div class="ex-acc-metric">
+                                <span>📄 Deneme Sıklığı</span>
+                                <div><b>${it.examCount}</b> / ${relevantExamTotal} deneme <small>(%${examFreqPct})</small></div>
+                            </div>
+                            <div class="ex-acc-metric">
+                                <span>❌ Yanlış / Boş</span>
+                                <div>${wbDetail}</div>
+                            </div>
+                            <div class="ex-acc-metric">
+                                <span>📊 Hata Oranı</span>
+                                <div>${shareDetail}</div>
+                            </div>
+                            <div class="ex-acc-metric">
+                                <span>📅 Son Görülme</span>
+                                <div><b>${formatDateForDisplay(it.lastDate)}</b></div>
+                            </div>
+                        </div>
+
+                        <div class="ex-acc-tags">
+                            ${it.openErrors ? `<span class="ex-meta-pill warn">📓 ${it.openErrors} açık hata</span>` : ''}
+                            ${it.spaced ? '<span class="ex-meta-pill ok">🧠 Tekrarda</span>' : ''}
+                            ${it.inRoadmap ? '<span class="ex-meta-pill ok">🗺️ Bu Haftada</span>' : ''}
+                            ${currBadges}
+                        </div>
+
+                        <div class="ex-acc-exams">
+                            <div class="ex-acc-sublabel">Kaçırıldığı denemeler (${it.exams.length})</div>
+                            <div class="ex-occ-list">${examHistoryPills}</div>
+                        </div>
+
+                        <div class="ex-tc-foot">
+                            <div class="ex-tc-actions">
+                                ${it.inRoadmap
+                                    ? '<span class="link-chip">✓ Bu Haftada</span>'
+                                    : `<button type="button" class="link-btn" ${attrs(it.subject, it.topic)} onclick="topicAction(this, 'roadmap')">🗺️ Haftaya Ekle</button>`}
+                                ${it.spaced
+                                    ? '<span class="link-chip">✓ Tekrarda</span>'
+                                    : `<button type="button" class="link-btn" ${attrs(it.subject, it.topic)} onclick="topicAction(this, 'spaced')">🧠 Tekrara Ekle</button>`}
+                                <button type="button" class="link-btn" ${attrs(it.subject, it.topic)} onclick="openExamAiForTopicBtn(this)">🤖 AI Çalışma Planı</button>
+                            </div>
+                            <div class="ex-tc-right">
+                                <button type="button" class="link-btn ${it.resolved ? '' : 'ex-resolve-btn'}"
+                                        data-tkey="${escapeHtml(it.key)}" data-lastdate="${escapeHtml(it.lastDate)}" ${attrs(it.subject, it.topic)}
+                                        onclick="toggleExamTopicResolved(this)">
+                                    ${it.resolved ? '↩ Tekrar Aç' : '✅ Hallettim'}
+                                </button>
+                                <button type="button" class="tk-btn" style="width:30px; height:30px;" title="Diğer işlemler" aria-label="Diğer işlemler"
+                                        ${attrs(it.subject, it.topic)} data-in-spaced="${it.spaced ? '1' : '0'}" data-has-course="${it.course ? '1' : '0'}" data-open-errors="${it.openErrors}"
+                                        onclick="openTopicQuickMenu(this, event)">⋯</button>
+                            </div>
+                        </div>
+                    </div>`;
             }
 
-            const wbText = it.hasWB ? ` (${it.wrongTotal}Y · ${it.blankTotal}B)` : '';
-            const currBadges = it.currState
-                ? `<span class="ex-meta-pill" title="Müfredat Matrisi durumu">📚 ${it.currState.konu ? 'Konu ✓' : 'Konu ✗'} · ${it.currState.soru ? 'Soru ✓' : 'Soru ✗'} · ${it.currState.tekrar ? 'Tekrar ✓' : 'Tekrar ✗'}</span>`
-                : '';
-
-            const examHistoryPills = it.exams.slice().reverse().map(ex =>
-                `<span class="ex-occ-pill"><b>${escapeHtml(ex.type)}</b> ${escapeHtml(ex.name)} <small>${formatDateForDisplay(ex.date)} · ×${ex.count}${ex.wrong || ex.blank ? ` (${ex.wrong}Y/${ex.blank}B)` : ''}</small></span>`
-            ).join('');
-
             return `
-                <div class="ex-topic-card ${it.resolved ? 'is-resolved' : ''} ${it.regressed ? 'is-regressed' : ''}" style="border-left: 3px solid ${sc.color};">
-                    <div class="ex-tc-head">
-                        <div class="ex-tc-title-wrap">
-                            <span class="ex-tc-subj" style="color:${sc.color}; background:${sc.bg}; border-color:${sc.border};">${escapeHtml(it.subject)}</span>
-                            <span class="ex-tc-name">${escapeHtml(it.topic)}</span>
+                <div class="ex-acc-item ${isOpen ? 'open' : ''} ${it.resolved ? 'is-resolved' : ''} ${it.regressed ? 'is-regressed' : ''}">
+                    <div class="ex-acc-head" role="button" tabindex="0" aria-expanded="${isOpen}"
+                         data-tkey="${escapeHtml(it.key)}"
+                         onclick="toggleExamTopicExpand(this.dataset.tkey)"
+                         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); toggleExamTopicExpand(this.dataset.tkey);}">
+                        <div class="ex-acc-left">
+                            <span class="session-dot" style="background:${sc.color};"></span>
+                            ${!c.inSubjectGroup ? `<span class="ex-acc-subj" style="color:${sc.color};">${escapeHtml(subjectAbbr(it.subject))}</span>` : ''}
+                            <span class="ex-acc-name">${escapeHtml(it.topic)}</span>
                             ${it.typesArr.map(tp => `<span class="ex-tc-type">${escapeHtml(tp)}</span>`).join('')}
+                            ${statusFlag}
                         </div>
-                        <div class="ex-tc-badges">
-                            ${sevPill}
-                            ${trendPill}
-                        </div>
-                    </div>
-
-                    <div class="ex-tc-stats">
-                        <span class="ex-tc-stat-strong">❌ <b>${it.totalMisses}</b> soru${wbText}</span>
-                        <span>📄 <b>${it.examCount}</b> deneme</span>
-                        <span>📅 Son: ${formatDateForDisplay(it.lastDate)}</span>
-                        ${it.openErrors ? `<span class="ex-meta-pill warn">📓 ${it.openErrors} açık hata</span>` : ''}
-                        ${it.spaced ? '<span class="ex-meta-pill ok">🧠 Tekrarda</span>' : ''}
-                        ${it.inRoadmap ? '<span class="ex-meta-pill ok">🗺️ Bu Haftada</span>' : ''}
-                        ${currBadges}
-                    </div>
-
-                    <details class="ex-tc-exams">
-                        <summary>Hangi denemelerde kaçtı? (${it.exams.length} kayıt)</summary>
-                        <div class="ex-occ-list">${examHistoryPills}</div>
-                    </details>
-
-                    <div class="ex-tc-foot">
-                        <div class="ex-tc-actions">
-                            ${it.inRoadmap
-                                ? '<span class="link-chip">✓ Bu Haftada</span>'
-                                : `<button type="button" class="link-btn" ${attrs(it.subject, it.topic)} onclick="topicAction(this, 'roadmap')">🗺️ Haftaya Ekle</button>`}
-                            ${it.spaced
-                                ? '<span class="link-chip">✓ Tekrarda</span>'
-                                : `<button type="button" class="link-btn" ${attrs(it.subject, it.topic)} onclick="topicAction(this, 'spaced')">🧠 Tekrara Ekle</button>`}
-                            <button type="button" class="link-btn" ${attrs(it.subject, it.topic)} onclick="openExamAiForTopicBtn(this)">🤖 AI Çalışma Planı</button>
-                        </div>
-                        <div class="ex-tc-right">
-                            <button type="button" class="link-btn ${it.resolved ? '' : 'ex-resolve-btn'}"
+                        <div class="ex-acc-right">
+                            <div class="ex-acc-ratio" title="${it.totalMisses} kaçırılan soru · %${displayPct} oran">
+                                <span class="ex-acc-cnt">${shortRatioTxt}</span>
+                                <span class="ex-acc-pct">%${displayPct}</span>
+                                <span class="ex-acc-bar"><i style="width:${Math.min(100, displayPct)}%; background:${sc.color};"></i></span>
+                            </div>
+                            <button type="button" class="ex-acc-done-btn ${it.resolved ? 'on' : ''}"
                                     data-tkey="${escapeHtml(it.key)}" data-lastdate="${escapeHtml(it.lastDate)}" ${attrs(it.subject, it.topic)}
-                                    onclick="toggleExamTopicResolved(this)">
-                                ${it.resolved ? '↩ Tekrar Aç' : '✅ Hallettim'}
+                                    onclick="event.stopPropagation(); toggleExamTopicResolved(this)"
+                                    title="${it.resolved ? 'Tekrar aç' : 'Hallettim olarak işaretle'}">
+                                ${it.resolved ? '↩' : '✓'}
                             </button>
-                            <button type="button" class="tk-btn" style="width:30px; height:30px;" title="Diğer işlemler" aria-label="Diğer işlemler"
-                                    ${attrs(it.subject, it.topic)} data-in-spaced="${it.spaced ? '1' : '0'}" data-has-course="${it.course ? '1' : '0'}" data-open-errors="${it.openErrors}"
-                                    onclick="openTopicQuickMenu(this, event)">⋯</button>
+                            <span class="ex-acc-chev" aria-hidden="true">${isOpen ? '▴' : '▾'}</span>
                         </div>
                     </div>
+                    ${detailHtml}
                 </div>`;
         }
 
@@ -8023,12 +8086,15 @@
             const bulkBar = document.getElementById('examTopicsBulkBar');
             if (!listEl) return;
 
-            const { items, scopedExams } = collectExamMissingTopics({ type: examTopicTypeFilter, window: examTopicWindow });
+            document.querySelectorAll('#examViewTopics [data-tgrp]').forEach(b => b.classList.toggle('active', b.dataset.tgrp === examTopicGroupBy));
 
-            // Ders bazlı hata yoğunluğu dağılım çubuğu (açık eksikler üzerinden)
+            const { items, scopedExams, typedExamCounts } = collectExamMissingTopics({ type: examTopicTypeFilter, window: examTopicWindow });
+
+            const activeForDist = items.filter(x => !x.resolved);
+            const totalMissSum = activeForDist.reduce((s, x) => s + x.totalMisses, 0);
+
+            // Ders bazlı hata yoğunluğu dağılım çubuğu
             if (distCard) {
-                const activeForDist = items.filter(x => !x.resolved);
-                const totalMissSum = activeForDist.reduce((s, x) => s + x.totalMisses, 0);
                 if (!totalMissSum) {
                     distCard.style.display = 'none';
                 } else {
@@ -8096,12 +8162,13 @@
             }
 
             examLastFilteredTopics = filtered;
+            const filteredMissSum = filtered.reduce((s, x) => s + x.totalMisses, 0) || 1;
 
             if (bulkBar) {
                 const chronicInView = filtered.filter(x => !x.resolved && x.isChronic).length;
                 bulkBar.innerHTML = `
                     <div class="ex-bulk-info">
-                        <b>${filtered.length}</b> konu listeleniyor${chronicInView ? ` · <span>${chronicInView} kronik</span>` : ''}
+                        <b>${filtered.length}</b> konu${chronicInView ? ` · <span>${chronicInView} kronik</span>` : ''} · <small>Detay için konuya tıkla</small>
                     </div>
                     <div class="ex-bulk-acts">
                         ${filtered.length ? `<button type="button" class="link-btn" onclick="openExamAiForFilteredTopics()">🤖 Bu Listeyi AI ile Analiz Et</button>` : ''}
@@ -8128,23 +8195,36 @@
                 const orderedGroups = Object.values(groups).sort((a, b) => b.misses - a.misses);
                 listEl.innerHTML = orderedGroups.map(g => {
                     const sc = getSubjectColor(g.subject);
+                    const grpShare = Math.round((g.misses / filteredMissSum) * 100);
                     return `
                         <div class="ex-subj-group">
                             <div class="ex-subj-group-head">
-                                <span style="display:inline-flex; align-items:center; gap:8px;">
+                                <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                     <span class="session-dot" style="background:${sc.color};"></span>
                                     <b>${escapeHtml(g.subject)}</b>
-                                    <small>${g.items.length} konu · ${g.misses} kaçırılan soru</small>
+                                    <small>${g.items.length} konu · ${g.misses} soru · %${grpShare}</small>
                                 </span>
                                 <button type="button" class="link-btn" onclick="openExamAiForSubject('${escapeHtml(g.subject)}')">🤖 ${escapeHtml(g.subject)} AI Planı</button>
                             </div>
-                            <div class="ex-subj-group-body">
-                                ${g.items.map(renderExamTopicCardHTML).join('')}
+                            <div class="ex-acc-sheet">
+                                ${g.items.map(it => renderExamTopicCardHTML(it, {
+                                    inSubjectGroup: true,
+                                    globalMissSum: filteredMissSum,
+                                    subjMissSum: g.misses,
+                                    typedExamCounts
+                                })).join('')}
                             </div>
                         </div>`;
                 }).join('');
             } else {
-                listEl.innerHTML = filtered.map(renderExamTopicCardHTML).join('');
+                listEl.innerHTML = `<div class="ex-acc-sheet ex-acc-sheet-box">
+                    ${filtered.map(it => renderExamTopicCardHTML(it, {
+                        inSubjectGroup: false,
+                        globalMissSum: filteredMissSum,
+                        subjMissSum: filteredMissSum,
+                        typedExamCounts
+                    })).join('')}
+                </div>`;
             }
         }
 
@@ -15385,6 +15465,150 @@ document.getElementById('pomoHours').addEventListener('input', updatePomoTimeFro
     .ex-subj-group-head small { color: var(--subtext-color); font-size: 12px; font-weight: 600; }
     .ex-subj-group-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 
+    /* Kompakt Açılır Konu Satırları (Accordion) */
+    .ex-acc-sheet {
+        background: var(--container-bg);
+        display: flex;
+        flex-direction: column;
+    }
+    .ex-acc-sheet-box {
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        box-shadow: var(--card-shadow);
+        overflow: hidden;
+    }
+    .ex-acc-item {
+        border-bottom: 1px solid var(--border-color);
+        transition: background-color 0.14s ease;
+    }
+    .ex-acc-item:last-child { border-bottom: none; }
+    .ex-acc-item.is-resolved .ex-acc-name { text-decoration: line-through; opacity: 0.6; }
+    .ex-acc-item.is-regressed { background: rgba(225,29,72,0.03); }
+
+    .ex-acc-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        cursor: pointer;
+        user-select: none;
+    }
+    .ex-acc-head:hover { background: var(--input-bg); }
+    .ex-acc-item.open > .ex-acc-head { background: var(--input-bg); }
+
+    .ex-acc-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 1;
+        flex-wrap: wrap;
+    }
+    .ex-acc-subj {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+    }
+    .ex-acc-name {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--text-color);
+        line-height: 1.3;
+    }
+
+    .ex-acc-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+    .ex-acc-ratio {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--input-bg);
+        border: 1px solid var(--border-color);
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+    }
+    .ex-acc-item.open .ex-acc-ratio { background: var(--container-bg); }
+    .ex-acc-cnt { color: var(--subtext-color); font-weight: 600; }
+    .ex-acc-pct { color: var(--text-color); font-weight: 800; }
+    .ex-acc-bar {
+        display: inline-block;
+        width: 34px;
+        height: 5px;
+        border-radius: 999px;
+        background: var(--border-color);
+        overflow: hidden;
+    }
+    .ex-acc-bar > i { display: block; height: 100%; border-radius: 999px; }
+
+    .ex-acc-done-btn {
+        width: 26px;
+        height: 26px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 7px;
+        border: 1px solid var(--border-color);
+        background: var(--container-bg);
+        color: var(--subtext-color);
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+    }
+    .ex-acc-done-btn:hover { border-color: #22c55e; color: #16a34a; background: rgba(34,197,94,0.10); }
+    .ex-acc-done-btn.on { border-color: rgba(34,197,94,0.4); color: #16a34a; background: rgba(34,197,94,0.12); }
+    .ex-acc-chev {
+        font-size: 12px;
+        color: var(--subtext-color);
+        width: 14px;
+        text-align: center;
+    }
+
+    .ex-acc-body {
+        padding: 12px 14px 14px;
+        background: var(--input-bg);
+        border-top: 1px dashed var(--border-color);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .ex-acc-metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+        gap: 8px;
+    }
+    .ex-acc-metric {
+        background: var(--container-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 9px;
+        padding: 8px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 12.5px;
+        color: var(--text-color);
+    }
+    .ex-acc-metric > span { font-size: 11px; font-weight: 700; color: var(--subtext-color); }
+    .ex-acc-metric b { font-family: var(--font-mono); }
+    .ex-acc-metric small { color: var(--subtext-color); font-size: 11.5px; }
+    .ex-acc-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .ex-acc-exams { display: flex; flex-direction: column; gap: 5px; }
+    .ex-acc-sublabel { font-size: 11.5px; font-weight: 700; color: var(--subtext-color); }
+    .ex-acc-body .ex-occ-pill { background: var(--container-bg); }
+    .ex-acc-body .ex-tc-foot { padding-top: 8px; }
+
+    @media (max-width: 560px) {
+        .ex-acc-bar { display: none; }
+        .ex-acc-head { padding: 9px 11px; }
+    }
+
     /* AI Deneme Koçu */
     .ex-ai-control-card, .ex-ai-result-card, .ex-ai-empty-card {
         background: var(--container-bg);
@@ -15693,7 +15917,7 @@ document.getElementById('pomoHours').addEventListener('input', updatePomoTimeFro
             const scanLaunch = document.getElementById('errorScanLaunchBtn');
             if (scanLaunch) scanLaunch.textContent = errOpen ? `🎯 Soru Tarama (${errOpen})` : '🎯 Soru Tarama';
 
-            const pomoActive = (typeof isPomoRunning !== 'undefined' && isPomoRunning);
+            const pomoActive = (typeof pomoIsRunning !== 'undefined' && pomoIsRunning);
             if (pomoActive) setB('pomodoro', 1, 'live');
             else setB('pomodoro', 0, '');
 
@@ -16173,7 +16397,7 @@ document.getElementById('pomoHours').addEventListener('input', updatePomoTimeFro
         }
 
         /* Veri değişince sol menü sayaçlarını canlı güncelle */
-        ['renderToday', 'renderPlanner', 'renderRoadmap', 'renderSpaced', 'renderErrorLog', 'saveAiSettings', 'removeAiKey', 'removeGeminiKey'].forEach(fnName => {
+        ['renderToday', 'renderPlanner', 'renderRoadmap', 'renderSpaced', 'renderErrorLog', 'saveAiSettings', 'removeAiKey', 'removeGeminiKey', 'togglePomodoro', 'completePomodoro', 'finishPomodoro', 'resetPomodoro'].forEach(fnName => {
             if (typeof window[fnName] === 'function' && !window[fnName].__badgeWrapped) {
                 const orig = window[fnName];
                 window[fnName] = function () {
