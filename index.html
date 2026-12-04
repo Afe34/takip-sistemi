@@ -629,7 +629,7 @@
         @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
         /* ---- Kutlama bildirim çubuğu & hafif parçacık katmanı (Studio UI uyumlu, GPU-composited) ---- */
-        .celeb-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 195; }
+        .celeb-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 195; background: transparent !important; }
         .celeb-badge { position: fixed; left: 50%; top: 20px; transform: translate3d(-50%, 0, 0); z-index: 205; display: inline-flex; align-items: center; gap: 10px; padding: 9px 16px 9px 11px; border-radius: 999px; background-color: var(--container-bg); border: 1px solid rgba(var(--accent-rgb), 0.35); color: var(--text-color); box-shadow: 0 10px 28px rgba(0,0,0,0.14), 0 0 0 1px rgba(var(--accent-rgb), 0.08); pointer-events: none; will-change: transform, opacity; animation: celebPill 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .celeb-badge.celeb-big { padding: 11px 20px 11px 13px; border-color: var(--accent-color); animation-duration: 2.6s; }
         [data-theme="dark"] .celeb-badge, [data-theme="soft"] .celeb-badge, [data-theme="cyberpunk"] .celeb-badge { box-shadow: 0 12px 32px rgba(0,0,0,0.45), 0 0 0 1px rgba(var(--accent-rgb), 0.16); }
@@ -2745,38 +2745,42 @@
             celebBadgeTimer = setTimeout(() => el.remove(), level === 'big' ? 2650 : 2150);
         }
 
-        // Tek paylaşımlı, 1x DPR, shadowBlur/gradient içermeyen ultra hafif parçacık motoru
+        // Tek paylaşımlı, şeffaf ve hafif parçacık motoru (desynchronized kaldırıldı: siyah ekran hatası giderildi)
         function runMicroBurst(level, colors) {
             if (celebRafId) { cancelAnimationFrame(celebRafId); celebRafId = 0; }
             if (celebCanvasEl) { celebCanvasEl.remove(); celebCanvasEl = null; }
 
             const w = window.innerWidth, h = window.innerHeight;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
             const cv = document.createElement('canvas');
             cv.className = 'celeb-canvas';
-            // 1x DPR: mobil ve yüksek DPI ekranlarda 4x daha az piksel işler, kasma sıfırlanır
-            cv.width = w;
-            cv.height = h;
+            cv.style.background = 'transparent';
+            cv.width = Math.round(w * dpr);
+            cv.height = Math.round(h * dpr);
             document.body.appendChild(cv);
             celebCanvasEl = cv;
 
-            const ctx = cv.getContext('2d', { alpha: true, desynchronized: true }) || cv.getContext('2d');
-            const count = level === 'big' ? 38 : (level === 'medium' ? 22 : 12);
-            const dur = level === 'big' ? 1250 : (level === 'medium' ? 920 : 620);
+            const ctx = cv.getContext('2d');
+            if (!ctx) { cv.remove(); celebCanvasEl = null; return; }
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const count = level === 'big' ? 46 : (level === 'medium' ? 28 : 16);
+            const dur = level === 'big' ? 1300 : (level === 'medium' ? 960 : 660);
             const ox = w * 0.5;
-            const oy = level === 'small' ? h * 0.14 : 44;
+            const oy = level === 'small' ? h * 0.14 : 46;
 
             const parts = new Array(count);
             for (let i = 0; i < count; i++) {
-                const spread = level === 'big' ? Math.PI * 1.15 : Math.PI * 0.9;
+                const spread = level === 'big' ? Math.PI * 1.18 : Math.PI * 0.92;
                 const angle = Math.PI * 0.5 + (Math.random() - 0.5) * spread;
-                const speed = (level === 'big' ? 220 : 170) + Math.random() * (level === 'big' ? 280 : 190);
+                const speed = (level === 'big' ? 230 : 180) + Math.random() * (level === 'big' ? 280 : 195);
                 parts[i] = {
-                    x: ox + (Math.random() - 0.5) * (level === 'big' ? 110 : 56),
+                    x: ox + (Math.random() - 0.5) * (level === 'big' ? 120 : 64),
                     y: oy + (Math.random() - 0.5) * 10,
                     vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed * 0.65 - (level === 'big' ? 150 : 95),
-                    w: 4 + Math.random() * 4,
-                    h: 2.5 + Math.random() * 2.5,
+                    vy: Math.sin(angle) * speed * 0.65 - (level === 'big' ? 160 : 105),
+                    w: 5.5 + Math.random() * 4.5,
+                    h: 3 + Math.random() * 3,
                     rot: Math.random() * Math.PI * 2,
                     vrot: (Math.random() - 0.5) * 9,
                     col: colors[i % colors.length],
@@ -8777,17 +8781,16 @@
         /* ================= YAPAY ZEKÂ: HATA ANALİZİ (Claude API) ================= */
         // API anahtarı yalnızca bu tarayıcının localStorage'ında durur (buluta gitmez, çıkışta silinir).
         const AI_MODELS = [
-            { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5 · dengeli (önerilen)' },
-            { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5 · hızlı ve ucuz' },
-            { id: 'claude-opus-5-5', label: 'Opus 5.5 · en güçlü, daha pahalı' }
+            { id: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5 · dengeli (önerilen)' },
+            { id: 'claude-opus-4-1-20250805', label: 'Claude Opus 4.1 · en güçlü analiz' },
+            { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 · hızlı ve ekonomik' }
         ];
         const GEMINI_MODELS = [
-            { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen · hızlı & güncel (önerilen)' },
-            { id: 'gemini-4-neon', label: 'Gemini 4 Neon · en güçlü analiz' },
-            { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash · hızlı & dengeli' },
-            { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro · güçlü analiz' },
+            { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro · en güçlü analiz' },
+            { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash · hızlı & dengeli (önerilen)' },
             { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite · en hafif & ekonomik' }
         ];
+        const MAX_AI_MODEL_CHOICES = 4;
         const AI_TASKS = [
             { id: 'error',  label: 'Hata Defteri Analizi' },
             { id: 'notes',  label: 'Ders Notu Özeti' },
@@ -8842,15 +8845,146 @@
         function hasAnyAiKey() { return !!(getAiKey() || getGeminiKey()); }
         function providerDisplayName(p) { return p === 'gemini' ? 'Gemini' : 'Claude'; }
 
+        function filterLatestGeminiModels(rawList, limit) {
+            const maxN = limit || MAX_AI_MODEL_CHOICES;
+            const skipRe = /embedding|imagen|veo|tts|audio|robotics|computer-use|image-gen|image-preview|\bimage\b|-live|-001|-002|gemini-1\.|gemini-2\.0|gemma|learnlm|aqa|nano|bison|gecko|deep-research|customtools|thinking-exp|-latest$/i;
+            const datedSnapRe = /-(?:preview|exp)-\d{2}-\d{2}$|-\d{4}-\d{2}-\d{2}$|-\d{8}$|-exp$/i;
+
+            const parseInfo = (id) => {
+                const vm = id.match(/gemini-(\d+(?:\.\d+)?)/i);
+                const ver = vm ? parseFloat(vm[1]) : 0;
+                let tier = 'other', tierRank = 1;
+                if (/flash-lite/i.test(id)) { tier = 'flash-lite'; tierRank = 1; }
+                else if (/flash/i.test(id)) { tier = 'flash'; tierRank = 2; }
+                else if (/hydrogen/i.test(id)) { tier = 'hydrogen'; tierRank = 3; }
+                else if (/pro/i.test(id)) { tier = 'pro'; tierRank = 4; }
+                else if (/neon|ultra/i.test(id)) { tier = 'ultra'; tierRank = 5; }
+                const isDated = datedSnapRe.test(id);
+                const isPreview = /preview|exp/i.test(id);
+                const dm = id.match(/(\d{2})-(\d{2})$/);
+                const dateNum = dm ? (parseInt(dm[1], 10) * 100 + parseInt(dm[2], 10)) : 0;
+                // Kararlı (tarihsiz & preview olmayan) > temiz preview > tarihli snapshot
+                const cleanScore = (isPreview ? 0 : 2000) + (isDated ? 0 : 500) + dateNum - id.length * 0.01;
+                return { ver, tier, tierRank, isDated, isPreview, cleanScore };
+            };
+
+            const valid = (Array.isArray(rawList) ? rawList : [])
+                .filter(m => m && typeof m.id === 'string' && /^gemini-/i.test(m.id) && !skipRe.test(m.id));
+
+            // Aynı sürüm + aynı sınıf (ör. 2.5-flash ile 2.5-flash-preview-05-20) için sadece en temiz tek modeli tut
+            const bestByGroup = {};
+            valid.forEach(m => {
+                const info = parseInfo(m.id);
+                const gKey = `${info.ver}|${info.tier}`;
+                const prev = bestByGroup[gKey];
+                if (!prev || info.cleanScore > prev.info.cleanScore) {
+                    bestByGroup[gKey] = { item: m, info };
+                }
+            });
+
+            return Object.values(bestByGroup)
+                .sort((a, b) =>
+                    (b.info.ver - a.info.ver) ||
+                    (b.info.tierRank - a.info.tierRank) ||
+                    (b.info.cleanScore - a.info.cleanScore)
+                )
+                .slice(0, maxN)
+                .map(x => x.item);
+        }
+
+        function filterLatestClaudeModels(rawList, limit) {
+            const maxN = limit || MAX_AI_MODEL_CHOICES;
+            const legacyRe = /^claude-(?:2|instant)/i;
+
+            const parseInfo = (m) => {
+                const id = m.id || '';
+                let tier = 'other', tierRank = 1;
+                if (/sonnet/i.test(id)) { tier = 'sonnet'; tierRank = 3; }
+                else if (/opus/i.test(id)) { tier = 'opus'; tierRank = 2; }
+                else if (/haiku/i.test(id)) { tier = 'haiku'; tierRank = 1; }
+
+                // Hem "claude-sonnet-4-5..." hem "claude-3-7-sonnet..." biçimlerini tanır
+                let ver = 0;
+                const mNew = id.match(/^claude-(?:sonnet|opus|haiku)-(\d+)(?:-(\d+))?/i);
+                const mOld = id.match(/^claude-(\d+)(?:-(\d+))?-(?:sonnet|opus|haiku)/i);
+                const vm = mNew || mOld;
+                if (vm) ver = parseFloat(vm[1] + '.' + (vm[2] || '0'));
+
+                const createdTs = m.created_at ? (Date.parse(m.created_at) || 0) : 0;
+                const dm = id.match(/(\d{8})$/);
+                const dateNum = dm ? parseInt(dm[1], 10) : 0;
+                const isAlias = !dm; // Tarihsiz kısa takma ad (varsa) daha temizdir
+                return { tier, tierRank, ver, createdTs, dateNum, isAlias };
+            };
+
+            const valid = (Array.isArray(rawList) ? rawList : [])
+                .filter(m => m && typeof m.id === 'string' && /^claude-/i.test(m.id) && !legacyRe.test(m.id));
+
+            // Aynı sınıf + aynı sürümün (ör. iki farklı tarihli snapshot) en güncelini tut
+            const bestByGroup = {};
+            valid.forEach(m => {
+                const info = parseInfo(m);
+                const gKey = `${info.tier}|${info.ver}`;
+                const prev = bestByGroup[gKey];
+                if (!prev ||
+                    info.createdTs > prev.info.createdTs ||
+                    (info.createdTs === prev.info.createdTs && info.dateNum > prev.info.dateNum) ||
+                    (info.createdTs === prev.info.createdTs && info.dateNum === prev.info.dateNum && info.isAlias && !prev.info.isAlias)) {
+                    bestByGroup[gKey] = { item: { id: m.id, label: m.label || m.id }, info };
+                }
+            });
+
+            const sorted = Object.values(bestByGroup).sort((a, b) =>
+                (b.info.ver - a.info.ver) ||
+                (b.info.createdTs - a.info.createdTs) ||
+                (b.info.dateNum - a.info.dateNum) ||
+                (b.info.tierRank - a.info.tierRank)
+            );
+
+            // Önce her ana sınıftan (Sonnet, Opus, Haiku) en güncel 1'er modeli garantile, sonra en yeni modellerle 4'e tamamla
+            const picked = [];
+            const pickedIds = new Set();
+            ['sonnet', 'opus', 'haiku'].forEach(t => {
+                const found = sorted.find(x => x.info.tier === t && !pickedIds.has(x.item.id));
+                if (found && picked.length < maxN) {
+                    picked.push(found);
+                    pickedIds.add(found.item.id);
+                }
+            });
+            for (const cand of sorted) {
+                if (picked.length >= maxN) break;
+                if (!pickedIds.has(cand.item.id)) {
+                    picked.push(cand);
+                    pickedIds.add(cand.item.id);
+                }
+            }
+            return picked
+                .sort((a, b) => (b.info.ver - a.info.ver) || (b.info.tierRank - a.info.tierRank))
+                .map(x => x.item);
+        }
+
+        function getAvailableClaudeModels() {
+            const cached = safeLoad('yks_claude_models_cache', null);
+            if (Array.isArray(cached) && cached.length) {
+                const clean = filterLatestClaudeModels(cached, MAX_AI_MODEL_CHOICES);
+                if (clean.length) return clean;
+            }
+            return AI_MODELS;
+        }
         function getAiModel() {
             const custom = (localStorage.getItem('yks_claude_custom_model') || '').trim();
             if (custom) return custom;
+            const models = getAvailableClaudeModels();
             const m = localStorage.getItem('yks_ai_model');
-            return AI_MODELS.some(x => x.id === m) ? m : AI_MODELS[0].id;
+            return models.some(x => x.id === m) ? m : models[0].id;
         }
         function getAvailableGeminiModels() {
             const cached = safeLoad('yks_gemini_models_cache', null);
-            return (Array.isArray(cached) && cached.length) ? cached : GEMINI_MODELS;
+            if (Array.isArray(cached) && cached.length) {
+                const clean = filterLatestGeminiModels(cached, MAX_AI_MODEL_CHOICES);
+                if (clean.length) return clean;
+            }
+            return GEMINI_MODELS;
         }
         function getGeminiModel() {
             const custom = (localStorage.getItem('yks_gemini_custom_model') || '').trim();
@@ -8889,8 +9023,11 @@
         }
         function aiModelLabel(id) {
             if (!id) return '';
-            const c = AI_MODELS.find(x => x.id === id);
-            if (c) return 'Claude · ' + c.label.split(' · ')[0];
+            const c = getAvailableClaudeModels().find(x => x.id === id) || AI_MODELS.find(x => x.id === id);
+            if (c) {
+                const base = c.label.split(' · ')[0];
+                return /^claude/i.test(base) ? base : ('Claude · ' + base);
+            }
             const g = getAvailableGeminiModels().find(x => x.id === id) || GEMINI_MODELS.find(x => x.id === id);
             if (g) return g.label.split(' · ')[0];
             if (/^gemini/i.test(id)) return 'Gemini · ' + id;
@@ -8901,13 +9038,13 @@
             const curProv = getTaskProvider(task, true) || getTaskProvider(task);
             const activeProv = (curProv === 'gemini' || curProv === 'claude') ? curProv : 'claude';
             const hasCurKey = hasProviderKey(activeProv);
-            const models = activeProv === 'gemini' ? getAvailableGeminiModels() : AI_MODELS;
+            const models = activeProv === 'gemini' ? getAvailableGeminiModels() : getAvailableClaudeModels();
             const curModel = getTaskModel(task, activeProv);
             const customModel = activeProv === 'gemini'
                 ? (localStorage.getItem('yks_gemini_custom_model') || '').trim()
                 : (localStorage.getItem('yks_claude_custom_model') || '').trim();
             const optsHtml = (customModel ? `<option value="${escapeHtml(customModel)}" selected>${escapeHtml(customModel)} (özel)</option>` : '')
-                + models.map(m => `<option value="${m.id}" ${(!customModel && m.id === curModel) ? 'selected' : ''}>${escapeHtml(m.label.split(' · ')[0])}</option>`).join('');
+                + models.map(m => `<option value="${escapeHtml(m.id)}" ${(!customModel && m.id === curModel) ? 'selected' : ''}>${escapeHtml(m.label.split(' · ')[0])}</option>`).join('');
             return `
                 <div class="ai-prov-bar">
                     <div class="ai-prov-toggle" role="group" aria-label="Yapay zekâ seçimi">
@@ -8921,8 +9058,30 @@
                     <select class="ai-prov-model" aria-label="Model seçimi" onchange="onAiInlineModelChange('${task}', '${activeProv}', this.value)">
                         ${optsHtml}
                     </select>
+                    <button type="button" class="link-btn" onclick="refreshInlineAiModels('${task}', '${activeProv}', this)" title="En güncel ${providerDisplayName(activeProv)} sürümlerini API'den çek">🔄</button>
                 </div>
                 ${!hasCurKey ? `<div class="ai-prov-warn">⚠️ ${providerDisplayName(activeProv)} API anahtarı henüz girilmemiş. <button type="button" class="link-btn" onclick="renderAiSetup()">⚙️ Anahtar ekle</button></div>` : ''}`;
+        }
+        async function refreshInlineAiModels(task, provider, btn) {
+            if (!hasProviderKey(provider)) {
+                showToast({ title: `${providerDisplayName(provider)} anahtarı yok`, body: 'Önce ⚙️ Yapay Zekâ Ayarlarından API anahtarını gir.' });
+                return;
+            }
+            if (btn) { btn.disabled = true; btn.innerText = '⏳'; }
+            try {
+                const ok = provider === 'gemini'
+                    ? await refreshGeminiModels(true)
+                    : await refreshClaudeModels(true);
+                if (ok) {
+                    const count = provider === 'gemini' ? getAvailableGeminiModels().length : getAvailableClaudeModels().length;
+                    showToast({ title: `${providerDisplayName(provider)} sürümleri güncellendi`, body: `En güncel ${count} model API'den yüklendi.` });
+                    rerenderCurrentAiTask(task);
+                } else {
+                    showToast({ title: 'Güncelleme başarısız', body: `${providerDisplayName(provider)} API modelleri döndürmedi. Ayarlardan detaylara bakabilirsin.` });
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = '🔄'; }
+            }
         }
         function rerenderCurrentAiTask(task) {
             if (task === 'error' && aiCurrentId) {
@@ -8951,7 +9110,7 @@
                     localStorage.setItem('yks_gemini_custom_model', modelId);
                 }
             } else {
-                if (AI_MODELS.some(m => m.id === modelId)) {
+                if (getAvailableClaudeModels().some(m => m.id === modelId)) {
                     localStorage.removeItem('yks_claude_custom_model');
                     localStorage.setItem('yks_ai_model', modelId);
                 } else {
@@ -9572,7 +9731,9 @@
         function renderAiSetup() {
             const hasClaude = !!getAiKey();
             const hasGemini = !!getGeminiKey();
-            const curClaude = localStorage.getItem('yks_ai_model') || AI_MODELS[0].id;
+            const claudeList = getAvailableClaudeModels();
+            const savedCm = localStorage.getItem('yks_ai_model');
+            const curClaude = claudeList.some(m => m.id === savedCm) ? savedCm : claudeList[0].id;
             const geminiList = getAvailableGeminiModels();
             const savedGm = localStorage.getItem('yks_gemini_model');
             const curGemini = geminiList.some(m => m.id === savedGm) ? savedGm : geminiList[0].id;
@@ -9602,9 +9763,13 @@
                     </div>
                     <label for="aiKeyInput" style="margin-top:6px;">Claude API Anahtarı · <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" style="color:var(--accent-color); font-weight:600;">console.anthropic.com ↗</a></label>
                     <input type="password" id="aiKeyInput" autocomplete="off" spellcheck="false" placeholder="${hasClaude ? 'Kayıtlı anahtar var, değiştirmek için yenisini yapıştır' : 'sk-ant-...'}">
-                    <label for="aiModelSelect">Varsayılan Claude Modeli</label>
-                    <select id="aiModelSelect">${AI_MODELS.map(m => `<option value="${m.id}" ${m.id === curClaude ? 'selected' : ''}>${m.label}</option>`).join('')}</select>
-                    ${hasClaude ? '<div class="ai-actions" style="margin-top:8px;"><button type="button" class="link-btn" onclick="removeAiKey()">Claude anahtarını sil</button></div>' : ''}
+                    <label for="aiModelSelect">Varsayılan Claude Modeli (en güncel ${claudeList.length} sürüm)</label>
+                    <select id="aiModelSelect">${claudeList.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === curClaude ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('')}</select>
+                    <div class="ai-actions" style="margin-top:8px;">
+                        <button type="button" class="link-btn" id="aiClaudeRefreshBtn" onclick="refreshClaudeModels(false)">🔄 Modelleri API'den Yenile</button>
+                        ${hasClaude ? '<button type="button" class="link-btn" onclick="removeAiKey()">Claude anahtarını sil</button>' : ''}
+                    </div>
+                    <div id="aiClaudeSyncNote" class="ai-hint" style="margin:4px 0 0;"></div>
                 </div>
 
                 <div class="ai-setup-card">
@@ -9614,7 +9779,7 @@
                     </div>
                     <label for="aiGeminiKeyInput" style="margin-top:6px;">Gemini API Anahtarı · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent-color); font-weight:600;">aistudio.google.com ↗</a></label>
                     <input type="password" id="aiGeminiKeyInput" autocomplete="off" spellcheck="false" placeholder="${hasGemini ? 'Kayıtlı anahtar var, değiştirmek için yenisini yapıştır' : 'AIza... veya AQ....'}">
-                    <label for="aiGeminiModelSelect">Varsayılan Gemini Modeli</label>
+                    <label for="aiGeminiModelSelect">Varsayılan Gemini Modeli (en güncel ${geminiList.length} sürüm)</label>
                     <select id="aiGeminiModelSelect">${geminiList.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === curGemini ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('')}</select>
                     <div class="ai-actions" style="margin-top:8px;">
                         <button type="button" class="link-btn" id="aiGeminiRefreshBtn" onclick="refreshGeminiModels(false)">🔄 Modelleri API'den Yenile</button>
@@ -9716,6 +9881,7 @@
         function removeAiKey() {
             if (!confirm('Claude API anahtarı bu tarayıcıdan silinsin mi?')) return;
             localStorage.removeItem('yks_ai_key');
+            localStorage.removeItem('yks_claude_models_cache');
             renderAiSetup();
         }
         function removeGeminiKey() {
@@ -9724,6 +9890,63 @@
             localStorage.removeItem('yks_gemini_models_cache');
             renderAiSetup();
         }
+        async function refreshClaudeModels(silent) {
+            const inputKey = (document.getElementById('aiKeyInput')?.value || '').trim();
+            const key = inputKey || getAiKey();
+            const statusEl = document.getElementById('aiClaudeSyncNote');
+            const btn = document.getElementById('aiClaudeRefreshBtn');
+            if (!key) {
+                if (!silent && statusEl) statusEl.innerText = 'Önce Claude API anahtarını yapıştır.';
+                return false;
+            }
+            if (btn) { btn.disabled = true; btn.innerText = '⏳ Çekiliyor…'; }
+            if (statusEl) statusEl.innerText = '';
+            try {
+                const res = await fetch('https://api.anthropic.com/v1/models?limit=100', {
+                    headers: {
+                        'x-api-key': key,
+                        'anthropic-version': '2023-06-01',
+                        'anthropic-dangerous-direct-browser-access': 'true'
+                    }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !Array.isArray(data.data)) {
+                    throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+                }
+                const mapped = data.data
+                    .filter(m => m && typeof m.id === 'string' && /^claude-/i.test(m.id))
+                    .map(m => {
+                        const dn = (m.display_name || m.id).trim();
+                        return { id: m.id, label: dn === m.id ? m.id : `${dn} · ${m.id}`, created_at: m.created_at || '' };
+                    });
+                const list = filterLatestClaudeModels(mapped, MAX_AI_MODEL_CHOICES);
+
+                if (list.length) {
+                    localStorage.setItem('yks_claude_models_cache', JSON.stringify(list));
+                    const sel = document.getElementById('aiModelSelect');
+                    if (sel) {
+                        const prev = sel.value || getAiModel();
+                        const nextVal = list.some(x => x.id === prev) ? prev : list[0].id;
+                        sel.innerHTML = list.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === nextVal ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('');
+                        sel.value = nextVal;
+                        localStorage.setItem('yks_ai_model', nextVal);
+                    }
+                    if (!silent && statusEl) statusEl.innerText = `✓ En güncel ${list.length} Claude modeli API'den alındı.`;
+                    if (typeof renderExamAiView === 'function' && document.getElementById('examsTab')?.classList.contains('active')) {
+                        renderExamAiView();
+                    }
+                    return true;
+                } else if (!silent && statusEl) {
+                    statusEl.innerText = 'API uygun Claude modeli döndürmedi; varsayılan liste kullanılıyor.';
+                }
+                return false;
+            } catch (err) {
+                if (!silent && statusEl) statusEl.innerText = 'Modeller alınamadı: ' + (err.message || 'bağlantı hatası');
+                return false;
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = "🔄 Modelleri API'den Yenile"; }
+            }
+        }
         async function refreshGeminiModels(silent) {
             const inputKey = (document.getElementById('aiGeminiKeyInput')?.value || '').trim();
             const key = inputKey || getGeminiKey();
@@ -9731,12 +9954,12 @@
             const btn = document.getElementById('aiGeminiRefreshBtn');
             if (!key) {
                 if (!silent && statusEl) statusEl.innerText = 'Önce Gemini API anahtarını yapıştır.';
-                return;
+                return false;
             }
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Çekiliyor…'; }
             if (statusEl) statusEl.innerText = '';
             try {
-                const base = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100';
+                const base = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200';
                 let res = await fetch(`${base}&key=${encodeURIComponent(key)}`);
                 if (!res.ok && key.indexOf('AQ.') === 0) {
                     res = await fetch(base, { headers: { 'x-goog-api-key': key } });
@@ -9745,23 +9968,14 @@
                 if (!res.ok || !Array.isArray(data.models)) {
                     throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
                 }
-                const skipRe = /embedding|imagen|veo|tts|audio|robotics|computer-use|image-gen|image-preview|-live|-001|-002|gemini-1\.|gemini-2\.0|gemma|learnlm|aqa/i;
-                const verScore = id => {
-                    const m = id.match(/gemini-(\d+(?:\.\d+)?)/i);
-                    const v = m ? parseFloat(m[1]) : 0;
-                    const tier = /neon|ultra/i.test(id) ? 0.4 : (/hydrogen|pro/i.test(id) ? 0.3 : (/flash-lite/i.test(id) ? 0.1 : 0.2));
-                    const stable = /preview|exp/i.test(id) ? 0 : 0.05;
-                    return v * 10 + tier + stable;
-                };
-                const list = data.models
+                const mapped = data.models
                     .filter(m => m && typeof m.name === 'string' && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
                     .map(m => {
                         const id = m.name.replace(/^models\//, '');
                         const dn = (m.displayName || id).trim();
                         return { id, label: dn === id ? id : `${dn} · ${id}` };
-                    })
-                    .filter(m => /^gemini-/i.test(m.id) && !skipRe.test(m.id))
-                    .sort((a, b) => verScore(b.id) - verScore(a.id));
+                    });
+                const list = filterLatestGeminiModels(mapped, MAX_AI_MODEL_CHOICES);
 
                 if (list.length) {
                     localStorage.setItem('yks_gemini_models_cache', JSON.stringify(list));
@@ -9771,16 +9985,20 @@
                         const nextVal = list.some(x => x.id === prev) ? prev : list[0].id;
                         sel.innerHTML = list.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === nextVal ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('');
                         sel.value = nextVal;
+                        localStorage.setItem('yks_gemini_model', nextVal);
                     }
-                    if (!silent && statusEl) statusEl.innerText = `✓ ${list.length} güncel Gemini modeli API'den alındı.`;
+                    if (!silent && statusEl) statusEl.innerText = `✓ En güncel ${list.length} Gemini modeli API'den alındı.`;
                     if (typeof renderExamAiView === 'function' && document.getElementById('examsTab')?.classList.contains('active')) {
                         renderExamAiView();
                     }
+                    return true;
                 } else if (!silent && statusEl) {
                     statusEl.innerText = 'API uygun metin modeli döndürmedi; varsayılan liste kullanılıyor.';
                 }
+                return false;
             } catch (err) {
                 if (!silent && statusEl) statusEl.innerText = 'Modeller alınamadı: ' + (err.message || 'bağlantı hatası');
+                return false;
             } finally {
                 if (btn) { btn.disabled = false; btn.innerText = "🔄 Modelleri API'den Yenile"; }
             }
