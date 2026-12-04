@@ -9635,14 +9635,16 @@
         /* ================= YAPAY ZEKÂ: HATA ANALİZİ (Claude API) ================= */
         // API anahtarı yalnızca bu tarayıcının localStorage'ında durur (buluta gitmez, çıkışta silinir).
         const AI_MODELS = [
-            { id: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5 · dengeli (önerilen)' },
-            { id: 'claude-opus-4-1-20250805', label: 'Claude Opus 4.1 · en güçlü analiz' },
-            { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 · hızlı ve ekonomik' }
+            { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 · hızlı & dengeli (önerilen)' },
+            { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 · güçlü analiz' },
+            { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 · en üst düzey muhakeme' },
+            { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 · en hızlı & ekonomik' }
         ];
         const GEMINI_MODELS = [
-            { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro · en güçlü analiz' },
-            { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash · hızlı & dengeli (önerilen)' },
-            { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite · en hafif & ekonomik' }
+            { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen · hızlı & güncel (önerilen)' },
+            { id: 'gemini-4-neon', label: 'Gemini 4 Neon · en güçlü analiz' },
+            { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro · güçlü analiz' },
+            { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash · hızlı & ekonomik' }
         ];
         const MAX_AI_MODEL_CHOICES = 4;
         const AI_TASKS = [
@@ -9707,12 +9709,14 @@
             const parseInfo = (id) => {
                 const vm = id.match(/gemini-(\d+(?:\.\d+)?)/i);
                 const ver = vm ? parseFloat(vm[1]) : 0;
-                let tier = 'other', tierRank = 1;
+                let tier = id.toLowerCase(), tierRank = 2;
                 if (/flash-lite/i.test(id)) { tier = 'flash-lite'; tierRank = 1; }
-                else if (/flash/i.test(id)) { tier = 'flash'; tierRank = 2; }
-                else if (/hydrogen/i.test(id)) { tier = 'hydrogen'; tierRank = 3; }
-                else if (/pro/i.test(id)) { tier = 'pro'; tierRank = 4; }
-                else if (/neon|ultra/i.test(id)) { tier = 'ultra'; tierRank = 5; }
+                else if (/argon/i.test(id)) { tier = 'argon'; tierRank = 2; }
+                else if (/flash/i.test(id)) { tier = 'flash'; tierRank = 3; }
+                else if (/carbon/i.test(id)) { tier = 'carbon'; tierRank = 3.5; }
+                else if (/hydrogen/i.test(id)) { tier = 'hydrogen'; tierRank = 4; }
+                else if (/pro/i.test(id)) { tier = 'pro'; tierRank = 4.5; }
+                else if (/neon|ultra/i.test(id)) { tier = 'neon'; tierRank = 5; }
                 const isDated = datedSnapRe.test(id);
                 const isPreview = /preview|exp/i.test(id);
                 const dm = id.match(/(\d{2})-(\d{2})$/);
@@ -9748,19 +9752,20 @@
 
         function filterLatestClaudeModels(rawList, limit) {
             const maxN = limit || MAX_AI_MODEL_CHOICES;
-            const legacyRe = /^claude-(?:2|instant)/i;
+            const legacyRe = /^claude-(?:2|3-|instant)|mythos/i;
 
             const parseInfo = (m) => {
                 const id = m.id || '';
                 let tier = 'other', tierRank = 1;
-                if (/sonnet/i.test(id)) { tier = 'sonnet'; tierRank = 3; }
-                else if (/opus/i.test(id)) { tier = 'opus'; tierRank = 2; }
-                else if (/haiku/i.test(id)) { tier = 'haiku'; tierRank = 1; }
+                if (/fable/i.test(id)) { tier = 'fable'; tierRank = 4; }
+                else if (/opus/i.test(id)) { tier = 'opus'; tierRank = 3; }
+                else if (/sonnet/i.test(id)) { tier = 'sonnet'; tierRank = 2.5; }
+                else if (/haiku/i.test(id)) { tier = 'haiku'; tierRank = 1.5; }
 
-                // Hem "claude-sonnet-4-5..." hem "claude-3-7-sonnet..." biçimlerini tanır
+                // Hem "claude-sonnet-5-5" / "claude-fable-5-2" hem "claude-3-7-sonnet..." biçimlerini tanır
                 let ver = 0;
-                const mNew = id.match(/^claude-(?:sonnet|opus|haiku)-(\d+)(?:-(\d+))?/i);
-                const mOld = id.match(/^claude-(\d+)(?:-(\d+))?-(?:sonnet|opus|haiku)/i);
+                const mNew = id.match(/^claude-(?:fable|opus|sonnet|haiku)-(\d+)(?:-(\d+))?/i);
+                const mOld = id.match(/^claude-(\d+)(?:-(\d+))?-(?:fable|opus|sonnet|haiku)/i);
                 const vm = mNew || mOld;
                 if (vm) ver = parseFloat(vm[1] + '.' + (vm[2] || '0'));
 
@@ -9774,7 +9779,7 @@
             const valid = (Array.isArray(rawList) ? rawList : [])
                 .filter(m => m && typeof m.id === 'string' && /^claude-/i.test(m.id) && !legacyRe.test(m.id));
 
-            // Aynı sınıf + aynı sürümün (ör. iki farklı tarihli snapshot) en güncelini tut
+            // Aynı sınıf + aynı sürümün en güncelini tut
             const bestByGroup = {};
             valid.forEach(m => {
                 const info = parseInfo(m);
@@ -9795,10 +9800,10 @@
                 (b.info.tierRank - a.info.tierRank)
             );
 
-            // Önce her ana sınıftan (Sonnet, Opus, Haiku) en güncel 1'er modeli garantile, sonra en yeni modellerle 4'e tamamla
+            // Önce her ana sınıftan (Sonnet, Opus, Fable, Haiku) en güncel 1'er modeli al
             const picked = [];
             const pickedIds = new Set();
-            ['sonnet', 'opus', 'haiku'].forEach(t => {
+            ['sonnet', 'opus', 'fable', 'haiku'].forEach(t => {
                 const found = sorted.find(x => x.info.tier === t && !pickedIds.has(x.item.id));
                 if (found && picked.length < maxN) {
                     picked.push(found);
@@ -10744,17 +10749,26 @@
             localStorage.removeItem('yks_gemini_models_cache');
             renderAiSetup();
         }
+        function setSyncNote(el, msg, isErr) {
+            if (!el) return;
+            el.innerText = msg || '';
+            el.style.color = isErr ? 'var(--danger-color)' : 'var(--accent-color)';
+            el.style.fontWeight = msg ? '600' : '';
+        }
         async function refreshClaudeModels(silent) {
             const inputKey = (document.getElementById('aiKeyInput')?.value || '').trim();
             const key = inputKey || getAiKey();
             const statusEl = document.getElementById('aiClaudeSyncNote');
             const btn = document.getElementById('aiClaudeRefreshBtn');
             if (!key) {
-                if (!silent && statusEl) statusEl.innerText = 'Önce Claude API anahtarını yapıştır.';
+                if (!silent) {
+                    setSyncNote(statusEl, 'Önce Claude API anahtarını gir (sk-ant-...).', true);
+                    showToast({ title: 'Claude anahtarı eksik', body: 'Önce Claude API anahtarını yapıştır.' });
+                }
                 return false;
             }
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Çekiliyor…'; }
-            if (statusEl) statusEl.innerText = '';
+            setSyncNote(statusEl, '', false);
             try {
                 const res = await fetch('https://api.anthropic.com/v1/models?limit=100', {
                     headers: {
@@ -10784,18 +10798,27 @@
                         sel.innerHTML = list.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === nextVal ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('');
                         sel.value = nextVal;
                         localStorage.setItem('yks_ai_model', nextVal);
+                        const lbl = document.querySelector('label[for="aiModelSelect"]');
+                        if (lbl) lbl.innerText = `Varsayılan Claude Modeli (en güncel ${list.length} sürüm)`;
                     }
-                    if (!silent && statusEl) statusEl.innerText = `✓ En güncel ${list.length} Claude modeli API'den alındı.`;
+                    if (!silent) {
+                        setSyncNote(statusEl, `✓ En güncel ${list.length} Claude modeli API'den alındı (${list.map(x => x.id).join(', ')}).`, false);
+                        showToast({ title: 'Claude sürümleri güncellendi', body: `${list.length} güncel model yüklendi.` });
+                    }
                     if (typeof renderExamAiView === 'function' && document.getElementById('examsTab')?.classList.contains('active')) {
                         renderExamAiView();
                     }
                     return true;
-                } else if (!silent && statusEl) {
-                    statusEl.innerText = 'API uygun Claude modeli döndürmedi; varsayılan liste kullanılıyor.';
+                } else if (!silent) {
+                    setSyncNote(statusEl, 'API uygun Claude modeli döndürmedi; varsayılan güncel liste kullanılıyor.', true);
                 }
                 return false;
             } catch (err) {
-                if (!silent && statusEl) statusEl.innerText = 'Modeller alınamadı: ' + (err.message || 'bağlantı hatası');
+                const msg = (err && err.message) ? err.message : 'bağlantı / CORS hatası';
+                if (!silent) {
+                    setSyncNote(statusEl, 'Claude modelleri alınamadı: ' + msg, true);
+                    showToast({ title: 'Claude yenilenemedi', body: msg });
+                }
                 return false;
             } finally {
                 if (btn) { btn.disabled = false; btn.innerText = "🔄 Modelleri API'den Yenile"; }
@@ -10807,22 +10830,34 @@
             const statusEl = document.getElementById('aiGeminiSyncNote');
             const btn = document.getElementById('aiGeminiRefreshBtn');
             if (!key) {
-                if (!silent && statusEl) statusEl.innerText = 'Önce Gemini API anahtarını yapıştır.';
+                if (!silent) {
+                    setSyncNote(statusEl, 'Önce Gemini API anahtarını gir (AIza... veya AQ....).', true);
+                    showToast({ title: 'Gemini anahtarı eksik', body: 'Önce Gemini API anahtarını yapıştır.' });
+                }
                 return false;
             }
             if (btn) { btn.disabled = true; btn.innerText = '⏳ Çekiliyor…'; }
-            if (statusEl) statusEl.innerText = '';
+            setSyncNote(statusEl, '', false);
             try {
-                const base = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200';
-                let res = await fetch(`${base}&key=${encodeURIComponent(key)}`);
-                if (!res.ok && key.indexOf('AQ.') === 0) {
-                    res = await fetch(base, { headers: { 'x-goog-api-key': key } });
+                let allRaw = [];
+                let pageToken = '';
+                for (let page = 0; page < 3; page++) {
+                    const base = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100'
+                        + (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '');
+                    let res = await fetch(`${base}&key=${encodeURIComponent(key)}`);
+                    if (!res.ok && key.indexOf('AQ.') === 0) {
+                        res = await fetch(base, { headers: { 'x-goog-api-key': key } });
+                    }
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !Array.isArray(data.models)) {
+                        if (page === 0) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+                        break;
+                    }
+                    allRaw = allRaw.concat(data.models);
+                    if (!data.nextPageToken) break;
+                    pageToken = data.nextPageToken;
                 }
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || !Array.isArray(data.models)) {
-                    throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
-                }
-                const mapped = data.models
+                const mapped = allRaw
                     .filter(m => m && typeof m.name === 'string' && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
                     .map(m => {
                         const id = m.name.replace(/^models\//, '');
@@ -10840,18 +10875,30 @@
                         sel.innerHTML = list.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === nextVal ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('');
                         sel.value = nextVal;
                         localStorage.setItem('yks_gemini_model', nextVal);
+                        const lbl = document.querySelector('label[for="aiGeminiModelSelect"]');
+                        if (lbl) lbl.innerText = `Varsayılan Gemini Modeli (en güncel ${list.length} sürüm)`;
                     }
-                    if (!silent && statusEl) statusEl.innerText = `✓ En güncel ${list.length} Gemini modeli API'den alındı.`;
+                    if (!silent) {
+                        setSyncNote(statusEl, `✓ En güncel ${list.length} Gemini modeli API'den alındı (${list.map(x => x.id).join(', ')}).`, false);
+                        showToast({ title: 'Gemini sürümleri güncellendi', body: `${list.length} güncel model yüklendi.` });
+                    }
                     if (typeof renderExamAiView === 'function' && document.getElementById('examsTab')?.classList.contains('active')) {
                         renderExamAiView();
                     }
                     return true;
-                } else if (!silent && statusEl) {
-                    statusEl.innerText = 'API uygun metin modeli döndürmedi; varsayılan liste kullanılıyor.';
+                } else if (!silent) {
+                    setSyncNote(statusEl, 'API uygun metin modeli döndürmedi; varsayılan güncel liste kullanılıyor.', true);
                 }
                 return false;
             } catch (err) {
-                if (!silent && statusEl) statusEl.innerText = 'Modeller alınamadı: ' + (err.message || 'bağlantı hatası');
+                const rawMsg = (err && err.message) ? err.message : 'bağlantı hatası';
+                const extraHint = key.indexOf('AQ.') === 0
+                    ? ' (AQ. ile başlayan Vertex anahtarları model listeleme uç noktasını desteklemeyebilir; varsayılan Gemini 4 listesiyle doğrudan analiz yapabilirsin.)'
+                    : '';
+                if (!silent) {
+                    setSyncNote(statusEl, 'Gemini modelleri alınamadı: ' + rawMsg + extraHint, true);
+                    showToast({ title: 'Gemini yenilenemedi', body: rawMsg });
+                }
                 return false;
             } finally {
                 if (btn) { btn.disabled = false; btn.innerText = "🔄 Modelleri API'den Yenile"; }
