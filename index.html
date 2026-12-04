@@ -1628,9 +1628,31 @@
                     <div class="exam-total-line" id="examTotalLine"></div>
                     <div class="exam-legacy-note" id="examLegacyNote" style="display:none;">Bu kayıt eski biçimde. Doğru/yanlış sayıları netten tahmin edildi; gerçek sayıları girip kaydedersen ders bazında analize dahil olur.</div>
                     <div class="form-field">
-                        <label>Kaçırdığın konular <span style="font-weight:400; color:var(--subtext-color);">(yanlış veya boş)</span></label>
+                        <label>Süre &amp; zorluk notu <span style="font-weight:400; color:var(--subtext-color);">(opsiyonel · AI koçuna gider)</span></label>
+                        <div class="ex-meta-grid">
+                            <select id="examTimeStatus" aria-label="Süre durumu" title="Süre durumu">
+                                <option value="">⏱ Süre: —</option>
+                                <option value="ok">⏱ Süre yetti</option>
+                                <option value="tight">⏱ Zor yetti</option>
+                                <option value="short">⏱ Süre yetmedi</option>
+                            </select>
+                            <input type="number" id="examEndBlanks" min="0" max="120" step="1" placeholder="Son boş (0)" title="Süre yetmediği için sonda boş bırakılan soru sayısı" aria-label="Sonda boş bırakılan soru sayısı">
+                            <select id="examDifficulty" aria-label="Deneme zorluğu" title="Deneme zorluğu">
+                                <option value="">📊 Zorluk: —</option>
+                                <option value="easy">Kolay</option>
+                                <option value="medium">Orta</option>
+                                <option value="hard">Zor</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label>Kaçırdığın konular <span style="font-weight:400; color:var(--subtext-color);">(yanlış veya boş seçerek ekle)</span></label>
                         <div class="exam-topic-add">
                             <select id="examTopicSubject" onchange="fillTopicDatalist('examTopicList', this.value)"></select>
+                            <select id="examTopicKind" aria-label="Yanlış veya boş" style="max-width:86px; flex:0 0 auto;">
+                                <option value="wrong">Yanlış</option>
+                                <option value="blank">Boş</option>
+                            </select>
                             <input type="text" id="examTopicInput" list="examTopicList" placeholder="Konu yaz veya seç" onkeypress="if(event.key === 'Enter'){ event.preventDefault(); addExamTopic(); }">
                             <button type="button" class="btn-icon" onclick="addExamTopic()">Ekle</button>
                         </div>
@@ -6238,7 +6260,19 @@
                 });
             }
 
-            examFormTopics = (exam.topics || []).map(t => ({ subject: t.subject, topic: t.topic, count: t.count || 1 }));
+            const tsEl = document.getElementById('examTimeStatus');
+            const ebEl = document.getElementById('examEndBlanks');
+            const dfEl = document.getElementById('examDifficulty');
+            if (tsEl) tsEl.value = exam.timeStatus || '';
+            if (ebEl) ebEl.value = (exam.endBlanks !== undefined && exam.endBlanks !== null && exam.endBlanks !== '') ? exam.endBlanks : '';
+            if (dfEl) dfEl.value = exam.difficulty || '';
+
+            examFormTopics = (exam.topics || []).map(t => {
+                const w = Number(t.wrong) > 0 ? Number(t.wrong) : 0;
+                const b = Number(t.blank) > 0 ? Number(t.blank) : 0;
+                const cnt = Math.max(1, Number(t.count) || (w + b) || 1);
+                return { subject: t.subject, topic: t.topic, count: cnt, wrong: w, blank: b };
+            });
             renderExamSectionRows(values);
             renderExamTopicChips();
             document.getElementById('examLegacyNote').style.display = legacy ? 'block' : 'none';
@@ -6254,6 +6288,14 @@
             document.getElementById('examName').value = '';
             document.getElementById('examDate').value = new Date().toISOString().split('T')[0];
             document.getElementById('examType').value = 'TYT';
+            const tsEl = document.getElementById('examTimeStatus');
+            const ebEl = document.getElementById('examEndBlanks');
+            const dfEl = document.getElementById('examDifficulty');
+            const kdEl = document.getElementById('examTopicKind');
+            if (tsEl) tsEl.value = '';
+            if (ebEl) ebEl.value = '';
+            if (dfEl) dfEl.value = '';
+            if (kdEl) kdEl.value = 'wrong';
             examFormTopics = [];
             renderExamSectionRows(null);
             renderExamTopicChips();
@@ -6284,7 +6326,15 @@
             }
             total = Math.round(total * 100) / 100;
 
+            const timeStatus = (document.getElementById('examTimeStatus')?.value || '').trim();
+            const endBlanksRaw = document.getElementById('examEndBlanks')?.value;
+            const endBlanks = (endBlanksRaw !== '' && endBlanksRaw !== null && endBlanksRaw !== undefined)
+                ? Math.max(0, Math.min(120, parseInt(endBlanksRaw, 10) || 0))
+                : null;
+            const difficulty = (document.getElementById('examDifficulty')?.value || '').trim();
+
             const wasEditing = !!editingExamId;
+            const prevExam = wasEditing ? examData.find(e => e.id === editingExamId) : null;
             const result = {
                 id: editingExamId ? editingExamId : Date.now(),
                 name: name,
@@ -6293,8 +6343,16 @@
                 total: total,
                 details: defs.map(sec => `${sec.code}: ${Math.round((sections[sec.code].c - sections[sec.code].w / 4) * 100) / 100}`).join(' | '),
                 sections: sections,
-                topics: examFormTopics.map(t => ({ subject: t.subject, topic: t.topic, count: t.count }))
+                topics: examFormTopics.map(t => {
+                    const obj = { subject: t.subject, topic: t.topic, count: t.count };
+                    if (t.wrong || t.blank) { obj.wrong = t.wrong || 0; obj.blank = t.blank || 0; }
+                    return obj;
+                })
             };
+            if (prevExam && prevExam.source) result.source = prevExam.source;
+            if (timeStatus) result.timeStatus = timeStatus;
+            if (endBlanks !== null && endBlanks > 0) result.endBlanks = endBlanks;
+            if (difficulty) result.difficulty = difficulty;
 
             if (wasEditing) {
                 const idx = examData.findIndex(e => e.id === editingExamId);
@@ -6578,6 +6636,104 @@
             return examOverviewWindow >= 999 ? list : list.slice(-examOverviewWindow);
         }
 
+        /* --- ÖSYM YKS Ortalama Yıllık Soru Ağırlıkları (80/20 Öncelik Hesabı İçin) --- */
+        const OSYM_TOPIC_WEIGHTS = [
+            // TYT Türkçe
+            ['paragrafta anlam', 22], ['paragrafta yapi', 5], ['sozcukte anlam', 3.5], ['cumlede anlam', 3.5],
+            ['yazim kurallari', 2], ['noktalama isaretleri', 2], ['sozcuk turleri', 1.5], ['ses bilgisi', 1],
+            ['fiiller', 1], ['fiilimsiler', 1], ['sozcukte yapi', 1], ['cumlenin ogeleri', 1], ['cumle turleri', 0.8], ['anlatim bozukluklari', 0.4],
+            // TYT Matematik
+            ['sayi ve kesir problemleri', 5.5], ['yuzde kar ve zarar problemleri', 2.5], ['hareket problemleri', 1.5],
+            ['yas problemleri', 1], ['isci problemleri', 0.8], ['karisim problemleri', 0.8], ['oran ve oranti', 1.5],
+            ['temel kavramlar', 2.5], ['fonksiyonlar', 3], ['uslu sayilar', 1.5], ['koklu sayilar', 1.5],
+            ['mutlak deger', 1], ['basit esitsizlikler', 1], ['kumeler', 1.5], ['mantik', 1], ['polinomlar', 1.5],
+            ['permutasyon kombinasyon binom', 2], ['olasilik', 2], ['bolme ve bolunebilme', 1.2], ['ebob ekok', 0.8],
+            ['rasyonel ve ondalik sayilar', 1.5], ['sayi basamaklari', 1.2], ['carpanlara ayirma', 1], ['istatistik', 1],
+            // AYT Matematik
+            ['turev alma kurallari', 2], ['turevin geometrik yorumu', 2], ['turevin fiziksel yorumu', 1.5], ['turev', 4],
+            ['belirsiz integral', 1.5], ['belirli integral', 2], ['integralde alan', 2], ['integral', 4],
+            ['trigonometri 2', 3.5], ['trigonometri 1', 2], ['trigonometri', 4.5], ['limit ve sureklilik', 2],
+            ['logaritma', 2.5], ['dizi ve seriler', 2], ['ikinci dereceden esitsizlikler', 1.5], ['parabol', 1.5],
+            ['ikinci dereceden denklemler', 1.5], ['karmasik sayilar', 1], ['fonksiyonlarda uygulamalar', 2],
+            // Geometri (TYT + AYT)
+            ['ucgende eslik ve benzerlik', 2.5], ['dik ucgen', 2], ['ucgende alan', 2], ['ucgende aci', 1.5],
+            ['ucgende aciortay', 1], ['ucgende kenarortay', 1], ['ikizkenar ve eskenar ucgen', 1.5],
+            ['nokta ve dogru analitigi', 3], ['cemberin analitik incelenmesi', 1.5], ['katı cisimler', 2.5], ['kati cisimler', 2.5],
+            ['cemberde aci', 1.5], ['cemberde uzunluk', 1.5], ['dairede cevre ve alan', 1.5],
+            ['dikdortgen ve kare', 1.5], ['paralelkenar', 1.2], ['yamuk', 1.2], ['cokgenler', 1.5], ['donusum geometrisi', 1],
+            // Fizik (TYT + AYT)
+            ['optik', 2], ['elektrik akimi ve devreler', 1.5], ['isi sicaklik ve genlesme', 1.2], ['basinc', 1],
+            ['kaldirma kuvveti', 1], ['dalgalar', 1.2], ['hareket ve kuvvet', 1.5], ['is guc ve enerji', 2],
+            ['vektorler ve bagil hareket', 1], ['newton in hareket yasalari', 1.5], ['atislar', 1.2], ['itme ve cizgisel momentum', 1.5],
+            ['tork denge ve kutle merkezi', 1.5], ['basit makineler', 1], ['elektriksel kuvvet alan ve potansiyel', 1.5],
+            ['duzgun elektrik alan ve siga', 1.2], ['manyetizma ve elektromanyetik induklenme', 2], ['alternatif akim', 1],
+            ['cembersel hareket', 1.8], ['basit harmonik hareket', 1.2], ['dalga mekanigi', 1.5], ['atom fizigine giris', 1.2], ['modern fizik', 2.2],
+            // Kimya (TYT + AYT)
+            ['organik bilesikler', 3.5], ['karbon kimyasina giris', 1.5], ['kimya ve elektrik', 2.5], ['elektrokimya', 2.5],
+            ['kimyasal tepkimelerde denge', 1.5], ['asit baz dengesi', 1.5], ['cozunurluk dengesi', 1],
+            ['gazlar', 1.5], ['sivi cozeltiler', 1.5], ['modern atom teorisi', 1.5], ['kimyasal tepkimelerde enerji', 1.2],
+            ['kimyasal tepkimelerde hiz', 1.2], ['kimyasal turler arasi etkilesimler', 1.5], ['atom ve periyodik sistem', 1.2],
+            ['karisimlar', 1], ['asitler bazlar ve tuzlar', 1.2], ['maddenin halleri', 1], ['kimyasal hesaplamalar', 1],
+            // Biyoloji (TYT + AYT)
+            ['nukleik asitler ve protein sentezi', 2], ['fotosentez ve kemosentez', 1.5], ['hucresel solunum', 1.5],
+            ['bitkisel dokular', 1.5], ['bitkilerde tasima', 1.5], ['bitkilerde eseyli ureme', 1.2],
+            ['dolasim ve lenf sistemi', 1.2], ['sinir sistemi', 1.2], ['endokrin sistemi', 1.2], ['endokrin sistem', 1.2],
+            ['sindirim sistemi', 1.2], ['solunum sistemi', 1], ['uriner sistem', 1], ['ureme sistemi', 1],
+            ['destek ve hareket', 1], ['duyu organlari', 1], ['komunite ve populasyon ekolojisi', 1.5],
+            ['hucre ve organelleri', 1.2], ['hucre bolunmeleri', 1.2], ['kalitim', 1.5], ['canlilarin siniflandirilmasi', 1.2], ['ekosistem ekolojisi', 1.2],
+            // Sosyal
+            ['inkilap tarihi', 2], ['osmanli devleti', 1.5], ['iklim bilgisi', 1.5], ['harita bilgisi', 1], ['nufus ve goc', 1.2]
+        ];
+        const OSYM_SUBJECT_DEFAULT_Q = {
+            'Türkçe': 1.5, 'Matematik': 1.6, 'Geometri': 1.5, 'Fizik': 1.3, 'Kimya': 1.3, 'Biyoloji': 1.2, 'Sosyal': 1.0, 'Genel': 1.0
+        };
+
+        function getOsymTopicWeight(subject, topic) {
+            const nt = (typeof atlasNorm === 'function' ? atlasNorm(topic) : normTopic(topic));
+            let matchedQ = null;
+            let bestLen = 0;
+            for (const [kw, q] of OSYM_TOPIC_WEIGHTS) {
+                if (nt === kw) { matchedQ = q; break; }
+                if (nt.includes(kw) && kw.length > bestLen) { matchedQ = q; bestLen = kw.length; }
+            }
+            const questions = matchedQ !== null ? matchedQ : (OSYM_SUBJECT_DEFAULT_Q[subject] || 1.0);
+            const tier = questions >= 2.5 ? 'Yüksek' : (questions >= 1.4 ? 'Orta' : 'Düşük');
+            return { questions: Math.round(questions * 10) / 10, tier, exact: matchedQ !== null };
+        }
+
+        // YÖK Atlas hedef bölümlerine göre ders bazlı ortalama net açığı (<0 ise açık var)
+        function getSubjectTargetGapMap() {
+            const out = {};
+            if (!Array.isArray(atlasTargets) || !atlasTargets.length || typeof computeUserExamAverages !== 'function') return out;
+            const withNets = atlasTargets.filter(t => t && t.nets && Object.keys(t.nets).length);
+            if (!withNets.length) return out;
+            const avgs = computeUserExamAverages();
+            const acc = {};
+            const addGap = (subj, gap) => {
+                if (!acc[subj]) acc[subj] = { sum: 0, n: 0 };
+                acc[subj].sum += gap;
+                acc[subj].n++;
+            };
+            withNets.forEach(t => {
+                ATLAS_NET_FIELDS.forEach(f => {
+                    const tn = t.nets[f.key];
+                    if (tn === undefined || tn === null || !isFinite(tn)) return;
+                    const un = f.exam === 'TYT' ? avgs.tyt.secs[f.code] : avgs.ayt.secs[f.code];
+                    if (un === undefined || !isFinite(un)) return;
+                    const diff = un - tn;
+                    addGap(f.subject, diff);
+                    // Geometri neti Matematik içinde ölçüldüğü için Matematik açığını Geometriye de yansıt
+                    if (f.subject === 'Matematik') addGap('Geometri', diff);
+                    // TYT Fen açığı Fizik/Kimya/Biyolojiye yansısın
+                    if (f.key === 'tyt_fen') { addGap('Kimya', diff); addGap('Biyoloji', diff); }
+                });
+            });
+            Object.keys(acc).forEach(s => {
+                out[s] = Math.round((acc[s].sum / acc[s].n) * 10) / 10;
+            });
+            return out;
+        }
+
         function collectExamMissingTopics(opts) {
             const o = opts || {};
             const typeF = o.type || 'ALL';
@@ -6585,7 +6741,7 @@
 
             const allSorted = (Array.isArray(examData) ? examData : [])
                 .slice()
-                .sort((a, b) => new Date(a.date) - new Date(b.date));
+                .sort((a, b) => new Date(a.date) - new Date(b.date) || a.id - b.id);
 
             // Her sınav türü için ayrı ayrı son N denemeyi al (TYT ve AYT birbirinin penceresini yemesin)
             let scopedExams = [];
@@ -6594,7 +6750,7 @@
                 const ayt = allSorted.filter(e => e.type === 'AYT');
                 const tytSlice = win >= 999 ? tyt : tyt.slice(-win);
                 const aytSlice = win >= 999 ? ayt : ayt.slice(-win);
-                scopedExams = tytSlice.concat(aytSlice).sort((a, b) => new Date(a.date) - new Date(b.date));
+                scopedExams = tytSlice.concat(aytSlice).sort((a, b) => new Date(a.date) - new Date(b.date) || a.id - b.id);
             } else {
                 const typed = allSorted.filter(e => e.type === typeF);
                 scopedExams = win >= 999 ? typed : typed.slice(-win);
@@ -6640,6 +6796,7 @@
                             types: new Set(),
                             exams: [],
                             lastDate: '',
+                            lastExamId: 0,
                             inLatestExam: false,
                             inLastTwo: false,
                             _half1: 0,
@@ -6656,7 +6813,10 @@
                     item.examCount += 1;
                     item.types.add(ex.type || 'TYT');
                     item.exams.push({ id: ex.id, name: ex.name, date: ex.date, type: ex.type, count: cnt, wrong: wCnt, blank: bCnt });
-                    if (!item.lastDate || ex.date >= item.lastDate) item.lastDate = ex.date;
+                    if (!item.lastDate || ex.date > item.lastDate || (ex.date === item.lastDate && ex.id > item.lastExamId)) {
+                        item.lastDate = ex.date;
+                        item.lastExamId = ex.id;
+                    }
                     if (latestByType[ex.type] === ex.id) item.inLatestExam = true;
                     if ((lastTwoByType[ex.type] || []).includes(ex.id)) item.inLastTwo = true;
                     if (exIdx < scopedExams.length / 2) item._half1 += cnt;
@@ -6664,14 +6824,17 @@
                 });
             });
 
-            // Hata defteri, tekrar kartları, yapılacaklar ve müfredat çapraz bağlantıları
+            // Hata defteri (açık/kapalı + notlar), tekrar kartları, yapılacaklar, müfredat ve hedef açığı
             const errMap = {};
             (errorData || []).forEach(er => {
                 const cm = findCurriculumTopic(er.subject, er.topic);
                 const k = statKey(er.subject, cm ? cm.topic : er.topic);
-                if (!errMap[k]) errMap[k] = { total: 0, open: 0 };
+                if (!errMap[k]) errMap[k] = { total: 0, open: 0, reasons: [] };
                 errMap[k].total++;
-                if (!er.resolved) errMap[k].open++;
+                if (!er.resolved) {
+                    errMap[k].open++;
+                    if (er.reason && er.reason.trim()) errMap[k].reasons.push(er.reason.trim().slice(0, 90));
+                }
             });
 
             const spMap = {};
@@ -6680,10 +6843,13 @@
                 spMap[statKey(sp.subject, cm ? cm.topic : sp.topic)] = sp;
             });
 
+            const targetGaps = getSubjectTargetGapMap();
+
             const items = Object.values(map).map(it => {
-                const errInfo = errMap[it.key] || { total: 0, open: 0 };
+                const errInfo = errMap[it.key] || { total: 0, open: 0, reasons: [] };
                 it.openErrors = errInfo.open;
                 it.totalErrors = errInfo.total;
+                it.errorReasons = errInfo.reasons.slice(0, 3);
                 it.spaced = spMap[it.key] || null;
                 const nt = normTopic(it.topic);
                 it.inRoadmap = (roadmapData || []).some(r => !r.completed && r.subject === it.subject && normTopic(r.title).includes(nt));
@@ -6691,15 +6857,34 @@
                     ? curriculumData[it.course][it.topic]
                     : null;
 
-                // Çözüldü / Geri dönme (Regresyon) kontrolü
+                it.typesArr = Array.from(it.types);
+
+                // Çözüldü + Deneme Doğrulaması (Hallettim sonrası kaç temiz deneme geçildi?)
                 const resInfo = examTopicResolved[it.key] || null;
+                it.cleanExamsSince = 0;
+                it.verification = 'open'; // 'open' | 'unverified' | 'partial' | 'verified' | 'regressed'
                 if (resInfo && resInfo.resolvedAt) {
-                    if (it.lastDate && it.lastDate > resInfo.resolvedAt) {
+                    const isNewerMiss = it.lastDate && (
+                        it.lastDate > resInfo.resolvedAt ||
+                        (it.lastDate === resInfo.resolvedAt && resInfo.resolvedAfterExamId && it.lastExamId > resInfo.resolvedAfterExamId)
+                    );
+                    if (isNewerMiss) {
                         it.resolved = false;
                         it.regressed = true;
+                        it.verification = 'regressed';
                     } else {
                         it.resolved = true;
                         it.regressed = false;
+                        // Kapatma tarihinden sonraki aynı tür denemelerde bu konu temiz mi geçti?
+                        const missedIds = new Set(it.exams.map(e => e.id));
+                        const subsequent = allSorted.filter(ex => {
+                            if (!it.typesArr.includes(ex.type)) return false;
+                            if (ex.date > resInfo.resolvedAt) return true;
+                            if (ex.date === resInfo.resolvedAt && resInfo.resolvedAfterExamId && ex.id > resInfo.resolvedAfterExamId) return true;
+                            return false;
+                        });
+                        it.cleanExamsSince = subsequent.filter(ex => !missedIds.has(ex.id)).length;
+                        it.verification = it.cleanExamsSince >= 2 ? 'verified' : (it.cleanExamsSince === 1 ? 'partial' : 'unverified');
                     }
                     it.resolvedAt = resInfo.resolvedAt;
                 } else {
@@ -6707,8 +6892,7 @@
                     it.regressed = false;
                 }
 
-                // Seviye & Trend (artış/azalış yorumu yalnızca 2+ denemede tekrarlayan konular için yapılır)
-                it.typesArr = Array.from(it.types);
+                // Seviye & Trend
                 it.isChronic = it.examCount >= 2 || it.totalMisses >= 3;
                 if (it.regressed) it.severity = 'critical';
                 else if (it.examCount >= 3 || (it.examCount >= 2 && it.inLatestExam) || it.totalMisses >= 4) it.severity = 'critical';
@@ -6724,13 +6908,20 @@
                     it.trend = it.inLatestExam ? 'latest' : 'stable';
                 }
 
-                it.priorityScore = Math.round((
-                    it.examCount * 3.2 +
-                    it.totalMisses * 1.6 +
-                    (it.inLatestExam ? 2.5 : 0) +
+                // Gerçek 80/20 Öncelik Puanı: Tekrar + ÖSYM Soru Ağırlığı + Hedef Bölüm Net Açığı
+                it.osymWeight = getOsymTopicWeight(it.subject, it.topic);
+                it.targetGap = (targetGaps[it.subject] !== undefined) ? targetGaps[it.subject] : null;
+                const baseScore =
+                    it.examCount * 2.8 +
+                    it.totalMisses * 1.4 +
+                    (it.inLatestExam ? 2.2 : 0) +
                     (it.regressed ? 3.5 : 0) +
-                    it.openErrors * 1.1
-                ) * 10) / 10;
+                    it.openErrors * 0.9;
+                const osymMult = 0.65 + Math.min(2.1, it.osymWeight.questions * 0.25);
+                const targetMult = it.targetGap !== null
+                    ? (it.targetGap < 0 ? Math.min(1.45, 1 + Math.abs(it.targetGap) * 0.08) : 0.9)
+                    : 1.0;
+                it.priorityScore = Math.round((baseScore * osymMult * targetMult) * 10) / 10;
                 return it;
             });
 
@@ -6757,9 +6948,13 @@
             } else {
                 const todayStr = formatDateString(new Date());
                 const markDate = (lastDate && lastDate > todayStr) ? lastDate : todayStr;
-                examTopicResolved[key] = { resolvedAt: markDate, subject, topic };
+                const maxExamId = (examData || []).reduce((m, e) => Math.max(m, Number(e.id) || 0), 0);
+                examTopicResolved[key] = { resolvedAt: markDate, resolvedAfterExamId: maxExamId, subject, topic };
                 triggerConfetti('small');
-                showToast({ title: 'Konu kapatıldı ✓', body: `${topic} · Yeni denemede tekrar kaçarsa otomatik uyarır.` });
+                showToast({
+                    title: 'Konu kapatıldı · doğrulama takibi başladı',
+                    body: `${topic} · Sonraki 2 denemede kaçırmazsan "Doğrulandı" rozeti alır; tekrar kaçarsa otomatik uyarır.`
+                });
             }
             saveExamTopicResolved();
             renderExamSummaryBar();
@@ -7546,33 +7741,71 @@
 
         function addExamTopic() {
             const sub = document.getElementById('examTopicSubject').value;
+            const kind = (document.getElementById('examTopicKind')?.value === 'blank') ? 'blank' : 'wrong';
             const input = document.getElementById('examTopicInput');
             const raw = input.value.trim();
             if (!raw) return;
             const cm = findCurriculumTopic(sub, raw);
             const topic = cm ? cm.topic : raw;
             const existing = examFormTopics.find(t => t.subject === sub && normTopic(t.topic) === normTopic(topic));
-            if (existing) existing.count++; else examFormTopics.push({ subject: sub, topic: topic, count: 1 });
+            if (existing) {
+                if (!existing.wrong && !existing.blank && existing.count > 0) existing.wrong = existing.count;
+                if (kind === 'blank') existing.blank = (existing.blank || 0) + 1;
+                else existing.wrong = (existing.wrong || 0) + 1;
+                existing.count = (existing.wrong || 0) + (existing.blank || 0);
+            } else {
+                examFormTopics.push({
+                    subject: sub,
+                    topic: topic,
+                    count: 1,
+                    wrong: kind === 'wrong' ? 1 : 0,
+                    blank: kind === 'blank' ? 1 : 0
+                });
+            }
             input.value = '';
             renderExamTopicChips();
             input.focus();
         }
-        function changeExamTopic(i, delta) {
+        function changeExamTopic(i, delta, kind) {
             const t = examFormTopics[i];
             if (!t) return;
-            t.count += delta;
+            if (kind === 'remove') {
+                examFormTopics.splice(i, 1);
+                renderExamTopicChips();
+                return;
+            }
+            if (kind === 'wrong' || kind === 'blank') {
+                if (!t.wrong && !t.blank && t.count > 0) t.wrong = t.count;
+                t[kind] = Math.max(0, (t[kind] || 0) + delta);
+                t.count = (t.wrong || 0) + (t.blank || 0);
+            } else {
+                t.count += delta;
+                if (t.wrong || t.blank) {
+                    if (delta > 0) t.wrong = (t.wrong || 0) + delta;
+                    else if (t.blank > 0) t.blank = Math.max(0, t.blank + delta);
+                    else t.wrong = Math.max(0, (t.wrong || 0) + delta);
+                    t.count = (t.wrong || 0) + (t.blank || 0);
+                }
+            }
             if (t.count <= 0) examFormTopics.splice(i, 1);
             renderExamTopicChips();
         }
         function renderExamTopicChips() {
             const box = document.getElementById('examTopicChips');
             if (!box) return;
-            box.innerHTML = examFormTopics.map((t, i) => `
+            box.innerHTML = examFormTopics.map((t, i) => {
+                const wbTxt = (t.wrong || t.blank)
+                    ? `${t.wrong ? t.wrong + 'Y' : ''}${t.wrong && t.blank ? ' ' : ''}${t.blank ? t.blank + 'B' : ''}`
+                    : `×${t.count}`;
+                return `
                 <span class="topic-chip" style="border-color:${getSubjectColor(t.subject).color};">
-                    ${escapeHtml(t.subject)} · ${escapeHtml(t.topic)} <b>×${t.count}</b>
-                    <button type="button" onclick="changeExamTopic(${i}, 1)" aria-label="Artır">+</button>
-                    <button type="button" onclick="changeExamTopic(${i}, -1)" aria-label="Azalt">−</button>
-                </span>`).join('');
+                    ${escapeHtml(t.subject)} · ${escapeHtml(t.topic)} <b>${wbTxt}</b>
+                    <button type="button" onclick="changeExamTopic(${i}, 1, 'wrong')" title="Yanlış ekle" aria-label="Yanlış ekle">+Y</button>
+                    <button type="button" onclick="changeExamTopic(${i}, 1, 'blank')" title="Boş ekle" aria-label="Boş ekle">+B</button>
+                    <button type="button" onclick="changeExamTopic(${i}, -1)" title="Azalt" aria-label="Azalt">−</button>
+                    <button type="button" onclick="changeExamTopic(${i}, 0, 'remove')" title="Kaldır" aria-label="Kaldır">✕</button>
+                </span>`;
+            }).join('');
         }
 
         function examExtraHTML(exam) {
@@ -7628,7 +7861,7 @@
             return map;
         }
 
-        function addTopicToSpaced(subject, topic) {
+        function addTopicToSpaced(subject, topic, note) {
             const cm = findCurriculumTopic(subject, topic);
             const name = cm ? cm.topic : topic;
             if (spacedData.some(i => i.subject === subject && normTopic(i.topic) === normTopic(name))) {
@@ -7636,7 +7869,14 @@
                 return;
             }
             const today = new Date(); today.setHours(0, 0, 0, 0);
-            spacedData.push({ id: Date.now(), topic: name, subject: subject, stage: 0, nextReviewDate: today.toISOString() });
+            spacedData.push({
+                id: Date.now(),
+                topic: name,
+                subject: subject,
+                note: (note || '').trim(),
+                stage: 0,
+                nextReviewDate: today.toISOString()
+            });
             saveSpacedData();
             refreshLinkedViews();
             showToast({ title: 'Tekrar kartı eklendi', body: `${name} · bugün tekrar edilecek`, tab: 'spaced' });
@@ -7883,8 +8123,12 @@
 
             // Başlık satırında yalnızca gerçekten kritik olan kısa işaretler gösterilir
             let statusFlag = '';
-            if (it.resolved) statusFlag = '<span class="ex-sev-pill resolved">✅ Kapatıldı</span>';
-            else if (it.regressed) statusFlag = '<span class="ex-sev-pill regressed">⚠️ Tekrar</span>';
+            if (it.resolved) {
+                if (it.verification === 'verified') statusFlag = `<span class="ex-sev-pill resolved" title="Kapatıldıktan sonra ${it.cleanExamsSince} denemede temiz geçti">🛡️ Doğrulandı (${it.cleanExamsSince})</span>`;
+                else if (it.verification === 'partial') statusFlag = '<span class="ex-sev-pill verified-partial" title="Kapatıldıktan sonra 1 denemede temiz geçti (2 denemede tam doğrulanır)">✓ 1 temiz</span>';
+                else statusFlag = '<span class="ex-sev-pill unverified" title="Kapatıldıktan sonra henüz yeni denemede test edilmedi">⏳ Doğrulama bekliyor</span>';
+            }
+            else if (it.regressed) statusFlag = '<span class="ex-sev-pill regressed">⚠️ Tekrar kaçtı</span>';
             else if (it.isChronic) statusFlag = '<span class="ex-sev-pill critical">🔥 Kronik</span>';
 
             // Kompakt sağ özet: Yanlış/boş veya soru sayısı + yüzde oranı
@@ -7932,8 +8176,18 @@
                                 <div>${shareDetail}</div>
                             </div>
                             <div class="ex-acc-metric">
-                                <span>📅 Son Görülme</span>
-                                <div><b>${formatDateForDisplay(it.lastDate)}</b></div>
+                                <span>🎯 ÖSYM &amp; 80/20</span>
+                                <div><b>~${it.osymWeight ? it.osymWeight.questions : 1} soru/yıl</b> <small>· Puan ${it.priorityScore}${it.targetGap !== null && it.targetGap < 0 ? ` · Hedef ${it.targetGap}` : ''}</small></div>
+                            </div>
+                            <div class="ex-acc-metric">
+                                <span>${it.resolved ? '🛡️ Doğrulama' : '📅 Son Görülme'}</span>
+                                <div>${it.resolved
+                                    ? (it.verification === 'verified'
+                                        ? `<b>Doğrulandı</b> <small>(${it.cleanExamsSince} temiz deneme)</small>`
+                                        : (it.verification === 'partial'
+                                            ? '<b>1 temiz deneme</b> <small>(1 deneme daha)</small>'
+                                            : '<b>Bekliyor</b> <small>(henüz test edilmedi)</small>'))
+                                    : `<b>${formatDateForDisplay(it.lastDate)}</b>`}</div>
                             </div>
                         </div>
 
@@ -8238,6 +8492,14 @@
                         </div>
                     </details>` : '';
 
+                const diffLabels = { easy: 'Kolay', medium: 'Orta', hard: 'Zor' };
+                const timeLabels = { ok: '⏱ Süre yetti', tight: '⏱ Zor yetti', short: '⏱ Süre yetmedi' };
+                const extraPills = [
+                    exam.difficulty && diffLabels[exam.difficulty] ? `<span class="ex-tc-type">${diffLabels[exam.difficulty]}</span>` : '',
+                    exam.timeStatus && timeLabels[exam.timeStatus] ? `<span class="ex-tc-type ${exam.timeStatus === 'short' ? 'ex-tag-warn' : ''}">${timeLabels[exam.timeStatus]}</span>` : '',
+                    exam.endBlanks ? `<span class="ex-tc-type ex-tag-warn">Son ${exam.endBlanks} boş</span>` : ''
+                ].filter(Boolean).join('');
+
                 return `
                     <div class="ex-hist-card">
                         <div class="ex-hist-top">
@@ -8246,6 +8508,7 @@
                                     <span class="edesis-type-badge">${escapeHtml(exam.type)}</span>
                                     <span class="ex-hist-name">${escapeHtml(exam.name)}</span>
                                     ${exam.source === 'edesis-pdf' ? '<span class="ex-source-tag">PDF</span>' : ''}
+                                    ${extraPills}
                                 </div>
                                 <div class="ex-hist-meta">${formatDateForDisplay(exam.date)}${dybLine ? ' · ' + dybLine : ''}</div>
                             </div>
@@ -8268,25 +8531,61 @@
             }).join('');
         }
 
-        /* ================= AI DENEME KOÇU (CLAUDE & GEMINI) ================= */
+        /* ================= AI DENEME KOÇU (CLAUDE & GEMINI · HAFIZALI & YAPILANDIRILMIŞ) ================= */
         const EXAM_AI_SYSTEM = [
-            'Sen deneyimli bir YKS (TYT/AYT Sayısal) koçusun. Öğrencinin gerçek deneme sonuçlarını ve PDF karnelerinden çıkan eksik/yanlış konu verilerini analiz ediyorsun.',
+            'Sen deneyimli bir YKS (TYT/AYT Sayısal) koçusun. Öğrencinin önceden hesaplanmış deneme istatistiklerini, eksik konularını (ÖSYM ağırlığı ve hedef bölüm açığıyla), son 14 günlük çalışma süresi/görev verisini, hata defteri notlarını ve önceki koç analizinin sonucunu inceliyorsun.',
             '',
-            'Kurallar:',
-            '- Türkçe yaz, net, somut ve rakamlara dayalı konuş. LaTeX kullanma; formülleri düz metin yaz.',
-            '- Yalnızca verilen veriyi kullan; veride olmayan deneme, net veya konu uydurma.',
-            '- Genel motivasyon klişeleri yerine doğrudan en hızlı net artışı getirecek teşhisleri ve aksiyonları ver.',
-            '- Yanlış/boş dağılımına bakarak sorunun bilgi eksiği mi, tekrar eksikliği mi yoksa dikkat/süre kaynaklı mı olduğunu ayırt et.',
-            '- Şu başlıkları aynen ve bu sırayla kullan:',
-            '## Durum Özeti & Ana Teşhis',
-            '## Öncelikli Eksik Konular',
-            '## Hata & Strateji Analizi',
-            '## Somut Çalışma Planı',
-            '## Tekrara Alınacak Konular',
-            '- "Somut Çalışma Planı" altında en fazla 5 somut görev yaz; her maddeyi ders adıyla başlat (örn: "Fizik: Optik kırılma-mercekler özet tekrar + 3 test").',
-            '- "Tekrara Alınacak Konular" altında en fazla 5 madde yaz; her maddeyi "Ders: Konu Adı" biçiminde yaz (örn: "Matematik: Türevin Geometrik Yorumu").',
-            '- Toplam en fazla yaklaşık 500 kelime yaz.'
+            'ÖNEMLİ: YALNIZCA geçerli bir JSON nesnesi döndür. Markdown kod bloğu (```), başlık veya JSON dışında hiçbir metin yazma.',
+            '',
+            'Çıktı JSON şeması:',
+            '{',
+            '  "summary": "2-4 cümlelik net durum özeti ve ana teşhis (hazır verilen istatistik rakamlarına dayan; hesap uydurma).",',
+            '  "memoryCheck": "Önceki koç analizinden bu yana ne yapıldığı ve net/konu değişimi (önceki analiz yoksa boş string döndür).",',
+            '  "priorityTopics": [',
+            '    {',
+            '      "subject": "Ders adı (Matematik/Geometri/Fizik/Kimya/Biyoloji/Türkçe/Sosyal)",',
+            '      "topic": "Konu adı",',
+            '      "rootCause": "Bilgi eksiği | Tekrar eksiği | Dikkat | Süre | Yöntem",',
+            '      "osymNote": "ÖSYM ağırlığı ve hedef açığına göre 1 cümlelik neden kritik açıklaması",',
+            '      "actionHint": "Bu konuyu kapatmak için net, kısa reçete"',
+            '    }',
+            '  ],',
+            '  "strategyNotes": [',
+            '    "Yanlış/boş dengesi, süre durumu, zorluk, çalışma süresi-verim kıyası (ör. çok çalışıldığı hâlde kaçan ders) ve strateji maddesi (en fazla 4 madde)"',
+            '  ],',
+            '  "plan": [',
+            '    {',
+            '      "subject": "Ders adı",',
+            '      "title": "Somut görev (örn: Optik kırılma-mercekler özet + 2 karma test)",',
+            '      "dayOffset": 0,',
+            '      "durationMin": 45,',
+            '      "priority": "high | medium | low"',
+            '    }',
+            '  ],',
+            '  "spacedTopics": [',
+            '    { "subject": "Ders adı", "topic": "Konu adı", "note": "Tekrarda odaklanılacak 3-8 kelimelik ipucu" }',
+            '  ]',
+            '}',
+            '',
+            'Kesin kurallar:',
+            '- Türkçe yaz, net, somut ve dürüst konuş. LaTeX kullanma; formülleri düz metin yaz.',
+            '- Yalnızca sana verilen veriyi ve hazır hesaplanan istatistikleri kullan; veride olmayan deneme, süre, zorluk veya konu uydurma.',
+            '- Süre veya zorluk verisi girilmemişse bunu tahmin etme, eldeki veriye odaklan; girilmişse (örn. süre yetmedi / son boşlar / zor deneme) teşhiste mutlaka kullan.',
+            '- Çalışma süresi yüksek olduğu hâlde net artmayan veya konu kaçırılan ders varsa verim/yöntem sorununu özellikle vurgula.',
+            '- "priorityTopics" en fazla 5, "plan" en fazla 6, "spacedTopics" en fazla 5 madde olsun.',
+            '- "dayOffset" 0 (Bugün) ile 6 (6 gün sonra) arasında bir tam sayı olsun; planı önümüzdeki günlere dengeli dağıt.',
+            '- "durationMin" 15 ile 150 arasında gerçekçi bir çalışma dakikası (tam sayı) olsun.'
         ].join('\n');
+
+        const EXAM_AI_FOLLOWUP_SYSTEM = [
+            'Sen deneyimli bir YKS (TYT/AYT Sayısal) koçusun. Az önce öğrencinin deneme verilerine göre bir analiz ve çalışma planı hazırladın; şimdi öğrencinin bu analiz hakkındaki takip sorusunu yanıtlıyorsun.',
+            'Kurallar:',
+            '- Türkçe, net, kısa (en fazla ~250 kelime) ve doğrudan uygulanabilir yanıt ver.',
+            '- LaTeX kullanma; düz metin ve gerekiyorsa kısa madde işaretleri kullan.',
+            '- Yalnızca konuşmadaki gerçek öğrenci verilerine dayan, veri uydurma.'
+        ].join('\n');
+
+        let examAiFollowUpBusy = false;
 
         function setExamAiMode(mode) {
             if (!['topics', 'trend', 'single', 'custom'].includes(mode)) mode = 'topics';
@@ -8339,30 +8638,298 @@
             renderExamAiView();
         }
 
+        /* --- Plan maddesinin Yapılacaklar veya Günlük Planda ekli / tamamlanmış olup olmadığını takip eder --- */
+        function getAiPlanItemStatus(analysisId, rec) {
+            const normT = normTopic(rec.title);
+            // 1. Haftalık/Günlük Plan (plannerData.days)
+            let plannedDate = null;
+            let plannedDone = false;
+            const daysObj = (plannerData && plannerData.days) || {};
+            for (const [ds, arr] of Object.entries(daysObj)) {
+                if (!Array.isArray(arr)) continue;
+                const hit = arr.find(t =>
+                    (analysisId && t.aiAnalysisId === analysisId && normTopic(t.text) === normT) ||
+                    (t.subject === rec.subject && normTopic(t.text) === normT)
+                );
+                if (hit) {
+                    plannedDate = ds;
+                    if (hit.completed) plannedDone = true;
+                    break;
+                }
+            }
+            // 2. Yapılacaklar (roadmapData)
+            const rmHit = (roadmapData || []).find(r =>
+                (analysisId && r.aiAnalysisId === analysisId && normTopic(r.title) === normT) ||
+                (r.subject === rec.subject && normTopic(r.title) === normT)
+            );
+            const inRoadmap = !!rmHit;
+            const roadmapDone = !!(rmHit && rmHit.completed);
+            return {
+                plannedDate,
+                inPlanner: !!plannedDate,
+                inRoadmap,
+                completed: plannedDone || roadmapDone
+            };
+        }
+
+        function aiPlanTargetDate(baseIso, dayOffset) {
+            const base = baseIso ? new Date(baseIso) : new Date();
+            base.setHours(0, 0, 0, 0);
+            const off = Math.max(0, Math.min(6, parseInt(dayOffset, 10) || 0));
+            return addDays(base, off);
+        }
+
+        function aiPlanDayLabel(dateObj) {
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const d = new Date(dateObj); d.setHours(0, 0, 0, 0);
+            const diff = Math.round((d - today) / 86400000);
+            const dn = dayNames[(d.getDay() + 6) % 7].slice(0, 3);
+            const dm = `${d.getDate()} ${monthNames[d.getMonth()].slice(0, 3)}`;
+            if (diff === 0) return `Bugün (${dn})`;
+            if (diff === 1) return `Yarın (${dn})`;
+            return `${dn} · ${dm}`;
+        }
+
+        /* --- 1. Önceden Hesaplanmış İstatistik Bloğu (model hesap hatası yapmasın) --- */
+        function computeExamStatsForAi(allSorted) {
+            const round2 = x => Math.round(x * 100) / 100;
+            const round1 = x => Math.round(x * 10) / 10;
+            const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+            const stdDev = arr => {
+                if (arr.length < 2) return 0;
+                const m = avg(arr);
+                return Math.sqrt(arr.reduce((s, v) => s + Math.pow(v - m, 2), 0) / arr.length);
+            };
+            const lines = [];
+            ['TYT', 'AYT'].forEach(type => {
+                const list = allSorted.filter(e => e.type === type);
+                if (!list.length) return;
+                const totals = list.map(e => Number(e.total) || 0);
+                const last3 = totals.slice(-3);
+                const prev3 = totals.slice(-6, -3);
+                const overallAvg = round2(avg(totals));
+                const last3Avg = round2(avg(last3));
+                const prev3Avg = prev3.length ? round2(avg(prev3)) : null;
+                const delta3 = prev3Avg !== null ? round2(last3Avg - prev3Avg) : null;
+                const fluc = round2(stdDev(totals.slice(-8)));
+                const best = Math.max(...totals), worst = Math.min(...totals);
+
+                lines.push(`${type} (${list.length} deneme): Genel ort ${fmtNet(overallAvg)} | Son 3 ort ${fmtNet(last3Avg)}${delta3 !== null ? ` (önceki 3'e göre ${delta3 >= 0 ? '+' : ''}${fmtNet(delta3)})` : ''} | En yüksek ${fmtNet(best)}, en düşük ${fmtNet(worst)} | Dalgalanma (σ): ±${fmtNet(fluc)} net`);
+
+                // Ders bazlı istatistik (son 8 deneme)
+                const recentSec = list.slice(-8).filter(e => e.sections);
+                if (recentSec.length) {
+                    const defs = EXAM_SECTIONS[type] || [];
+                    defs.forEach(sec => {
+                        const nets = [], wrongs = [], blanks = [], corrects = [];
+                        recentSec.forEach(e => {
+                            const s = e.sections[sec.code];
+                            if (!s) return;
+                            const b = Math.max(0, sec.max - s.c - s.w);
+                            corrects.push(s.c); wrongs.push(s.w); blanks.push(b);
+                            nets.push(s.c - s.w / 4);
+                        });
+                        if (!nets.length) return;
+                        const sAvg = round2(avg(nets));
+                        const sLast3 = round2(avg(nets.slice(-3)));
+                        const sPrev3 = nets.length > 3 ? round2(avg(nets.slice(-6, -3))) : null;
+                        const sTrend = sPrev3 !== null ? round2(sLast3 - sPrev3) : null;
+                        const sFluc = round2(stdDev(nets));
+                        const totQ = nets.length * sec.max;
+                        const accPct = Math.round((corrects.reduce((a, b) => a + b, 0) / totQ) * 100);
+                        const wPct = Math.round((wrongs.reduce((a, b) => a + b, 0) / totQ) * 100);
+                        const bPct = Math.round((blanks.reduce((a, b) => a + b, 0) / totQ) * 100);
+                        const wLoss = round1(avg(wrongs) * 1.25);
+                        const bAvg = round1(avg(blanks));
+                        lines.push(`  • ${type} ${sec.label} (/${sec.max}): Ort ${fmtNet(sAvg)}${sTrend !== null ? ` · Son3 eğilim ${sTrend >= 0 ? '+' : ''}${fmtNet(sTrend)}` : ''} · σ ±${fmtNet(sFluc)} | Doğruluk %${accPct}, Yanlış %${wPct} (−${fmtNet(wLoss)} net), Boş %${bPct} (ort ${fmtNet(bAvg)} boş)`);
+                    });
+                }
+
+                // Süre ve zorluk istatistikleri (girildiyse)
+                const recentMeta = list.slice(-8);
+                const withTime = recentMeta.filter(e => e.timeStatus);
+                if (withTime.length) {
+                    const shortN = withTime.filter(e => e.timeStatus === 'short').length;
+                    const tightN = withTime.filter(e => e.timeStatus === 'tight').length;
+                    const endB = recentMeta.filter(e => e.endBlanks > 0).map(e => e.endBlanks);
+                    lines.push(`  • ${type} Süre verisi (${withTime.length} deneme): Yetmedi ${shortN}, Zor yetti ${tightN}, Yetti ${withTime.length - shortN - tightN}${endB.length ? ` | Sonda boş ort ${round1(avg(endB))} soru` : ''}`);
+                }
+                const withDiff = recentMeta.filter(e => e.difficulty);
+                if (withDiff.length) {
+                    const diffMap = { easy: 'Kolay', medium: 'Orta', hard: 'Zor' };
+                    const parts = ['easy', 'medium', 'hard'].map(k => {
+                        const sub = withDiff.filter(e => e.difficulty === k);
+                        return sub.length ? `${diffMap[k]}(${sub.length}): ort ${fmtNet(round2(avg(sub.map(x => x.total))))}` : '';
+                    }).filter(Boolean);
+                    if (parts.length) lines.push(`  • ${type} Zorluğa göre net: ${parts.join(' | ')}`);
+                }
+            });
+            return lines;
+        }
+
+        /* --- 2. Çalışma Süresi, Görev Tamamlama & Hata Defteri Derinliği --- */
+        function computeStudyAndErrorContextForAi(activeTopics) {
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const studyMin = {};
+            let totalStudyMin = 0;
+            let tDone = 0, tTotal = 0;
+            const taskBySubj = {};
+
+            for (let i = 0; i < 14; i++) {
+                const ds = formatDateString(addDays(today, -i));
+                (workLogsData[ds] || []).forEach(l => {
+                    const m = Math.round((parseFloat(l.hours) || 0) * 60);
+                    if (m <= 0) return;
+                    const s = l.subject || 'Genel';
+                    studyMin[s] = (studyMin[s] || 0) + m;
+                    totalStudyMin += m;
+                });
+                const dTasks = (plannerData && plannerData.days && plannerData.days[ds]) || [];
+                dTasks.forEach(t => {
+                    const s = t.subject || 'Genel';
+                    if (!taskBySubj[s]) taskBySubj[s] = { done: 0, total: 0 };
+                    taskBySubj[s].total++; tTotal++;
+                    if (t.completed) { taskBySubj[s].done++; tDone++; }
+                });
+            }
+
+            const fmtM = m => m >= 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m} dk`;
+            const lines = [];
+            const studyEntries = Object.entries(studyMin).sort((a, b) => b[1] - a[1]);
+            lines.push(totalStudyMin > 0
+                ? `Son 14 gün çalışma: Toplam ${fmtM(totalStudyMin)} (günlük ort ${fmtM(Math.round(totalStudyMin / 14))}) | Dersler: ${studyEntries.map(([s, m]) => `${s} ${fmtM(m)}`).join(', ')}`
+                : 'Son 14 günde kayıtlı çalışma süresi yok.');
+
+            if (tTotal > 0) {
+                const pct = Math.round((tDone / tTotal) * 100);
+                const subStr = Object.entries(taskBySubj).map(([s, v]) => `${s} ${v.done}/${v.total}`).join(', ');
+                lines.push(`Son 14 gün görev tamamlama: ${tDone}/${tTotal} (%${pct}) | ${subStr}`);
+            }
+
+            const rm = Array.isArray(roadmapData) ? roadmapData : [];
+            if (rm.length) {
+                const rmDone = rm.filter(r => r.completed).length;
+                const rmCarry = rm.filter(r => !r.completed && r.carriedOver).length;
+                lines.push(`Yapılacaklar listesi: ${rmDone}/${rm.length} tamamlandı${rmCarry ? `, ${rmCarry} sarkan hedef var` : ''}`);
+            }
+
+            // Hata defteri özeti ve eksik konuların gerçek yanlış nedenleri
+            const errs = Array.isArray(errorData) ? errorData : [];
+            if (errs.length) {
+                const openByS = {}, resByS = {};
+                errs.forEach(e => {
+                    const s = e.subject || 'Genel';
+                    if (e.resolved) resByS[s] = (resByS[s] || 0) + 1;
+                    else openByS[s] = (openByS[s] || 0) + 1;
+                });
+                const openTot = errs.filter(e => !e.resolved).length;
+                lines.push(`Hata defteri: ${openTot} açık, ${errs.length - openTot} çözülmüş | Açık dağılım: ${Object.entries(openByS).map(([s, n]) => `${s} ${n}`).join(', ') || 'yok'}`);
+
+                const reasonLines = [];
+                (activeTopics || []).slice(0, 12).forEach(t => {
+                    if (t.errorReasons && t.errorReasons.length) {
+                        reasonLines.push(`  • ${t.subject}/${t.topic} hata notları: "${t.errorReasons.join('" ; "')}"`);
+                    }
+                });
+                if (reasonLines.length) lines.push('Eksik konulara ait hata defteri notları:', ...reasonLines);
+            }
+            return lines;
+        }
+
+        /* --- 3. Hafızalı Koç Bloğu (Önceki Analiz, Plan Tamamlama ve Net Değişimi) --- */
+        function computeCoachMemoryForAi(allSorted) {
+            if (!Array.isArray(examAiAnalyses) || !examAiAnalyses.length) return [];
+            const prevList = examAiAnalyses.slice(0, 2);
+            const lines = [];
+
+            prevList.forEach((a, idx) => {
+                const aDateStr = (a.date || '').slice(0, 10);
+                lines.push(`Önceki Analiz #${idx + 1} (${aDateStr} · ${a.title}):`);
+                const prevSum = (a.structured && a.structured.summary)
+                    ? a.structured.summary
+                    : String(a.text || '').replace(/\s+/g, ' ').slice(0, 240);
+                if (prevSum) lines.push(`  • Önceki teşhis: ${prevSum}`);
+
+                // Plan maddeleri ne durumda?
+                const planItems = (a.structured && Array.isArray(a.structured.plan) && a.structured.plan.length)
+                    ? a.structured.plan
+                    : extractExamAiPlanItems(a.text || '');
+                if (planItems.length) {
+                    let doneC = 0, activeC = 0, ignoredC = 0;
+                    const itemLines = planItems.map(p => {
+                        const st = getAiPlanItemStatus(a.id, p);
+                        if (st.completed) { doneC++; return `    [TAMAMLANDI] ${p.subject}: ${p.title}`; }
+                        if (st.inPlanner || st.inRoadmap) { activeC++; return `    [PLANDA/AÇIK] ${p.subject}: ${p.title}`; }
+                        ignoredC++;
+                        return `    [EKLENMEDİ] ${p.subject}: ${p.title}`;
+                    });
+                    lines.push(`  • Önceki plan takibi: ${doneC} tamamlandı, ${activeC} açık/planda, ${ignoredC} eklenmedi`, ...itemLines);
+                }
+
+                // O tarihten sonraki yeni denemelerdeki net değişimi
+                if (aDateStr && allSorted.length) {
+                    ['TYT', 'AYT'].forEach(tp => {
+                        const before = allSorted.filter(e => e.type === tp && e.date <= aDateStr);
+                        const after = allSorted.filter(e => e.type === tp && e.date > aDateStr);
+                        if (before.length && after.length) {
+                            const bAvg = Math.round((before.slice(-3).reduce((s, x) => s + x.total, 0) / Math.min(3, before.length)) * 100) / 100;
+                            const aAvg = Math.round((after.reduce((s, x) => s + x.total, 0) / after.length) * 100) / 100;
+                            const diff = Math.round((aAvg - bAvg) * 100) / 100;
+                            lines.push(`  • ${tp} net etkisi (analiz sonrası ${after.length} yeni deneme): ${fmtNet(bAvg)} → ${fmtNet(aAvg)} (${diff >= 0 ? '+' : ''}${fmtNet(diff)} net)`);
+                        }
+                    });
+                }
+            });
+            return lines;
+        }
+
         function buildExamAiPayload() {
             const allSorted = (Array.isArray(examData) ? examData : [])
                 .slice()
-                .sort((a, b) => new Date(a.date) - new Date(b.date));
+                .sort((a, b) => new Date(a.date) - new Date(b.date) || a.id - b.id);
             const topicAgg = collectExamMissingTopics({ type: 'ALL', window: 10 });
             const activeTopics = topicAgg.items
                 .filter(x => !x.resolved)
                 .sort((a, b) => b.priorityScore - a.priorityScore);
+            const resolvedTopics = topicAgg.items.filter(x => x.resolved);
 
             const L = [];
+            const today = new Date();
+            L.push(`Bugünün tarihi: ${formatDateString(today)} (${dayNames[(today.getDay() + 6) % 7]})`);
             const daysLeft = (typeof yks2027Target !== 'undefined') ? Math.max(0, Math.ceil((yks2027Target - Date.now()) / 86400000)) : null;
             if (daysLeft !== null) L.push(`YKS 2027'ye kalan gün: ${daysLeft}`);
             const goalTxt = document.getElementById('targetGoal')?.value || '';
             if (goalTxt) L.push(`Öğrencinin hedefi: ${goalTxt}`);
 
             const modeTitles = {
-                topics: 'Eksik Konu Kök Neden & Önceliklendirme Analizi',
-                trend: 'Genel Deneme & Net Trendi Koçluğu',
+                topics: 'Eksik Konu 80/20 Kök Neden & Önceliklendirme Analizi',
+                trend: 'Genel Deneme, Süre & Net Trendi Koçluğu',
                 single: 'Tek Deneme Derin İnceleme',
                 custom: 'Özel Koç Sorusu'
             };
             L.push(`Analiz Modu: ${modeTitles[examAiMode] || examAiMode}`);
 
-            // Denemeler özeti
+            // 1. Önceden hesaplanmış istatistik bloğu
+            const statLines = computeExamStatsForAi(allSorted);
+            if (statLines.length) {
+                L.push('', '## Önceden Hesaplanmış Deneme İstatistikleri (Hazır Rakamlar)', ...statLines);
+            }
+
+            // 2. Hafıza bloğu (önceki analiz ve sonuç takibi)
+            const memLines = computeCoachMemoryForAi(allSorted);
+            if (memLines.length) {
+                L.push('', '## Koç Hafızası (Önceki Analizler ve Plan Sonuçları)', ...memLines);
+            }
+
+            // 3. Çalışma süresi, görev ve hata defteri bağlamı
+            const ctxLines = computeStudyAndErrorContextForAi(activeTopics);
+            if (ctxLines.length) {
+                L.push('', '## Son 14 Gün Çalışma Süresi, Görevler ve Hata Defteri', ...ctxLines);
+            }
+
+            // 4. Denemeler (süre & zorluk notlarıyla birlikte)
+            const diffTxt = d => ({ easy: 'Kolay', medium: 'Orta', hard: 'Zor' }[d] || '');
+            const timeTxt = t => ({ ok: 'Süre yetti', tight: 'Zor yetti', short: 'Süre yetmedi' }[t] || '');
             const formatExamLine = e => {
                 const defs = EXAM_SECTIONS[e.type] || [];
                 const secTxt = e.sections
@@ -8372,7 +8939,12 @@
                         return `${d.label}: ${s.c}D ${s.w}Y ${b}B (${fmtNet(s.c - s.w / 4)} net)`;
                     }).join('; ')
                     : (e.details || '');
-                return `- [${e.type}] ${e.date} ${e.name}: Toplam ${fmtNet(e.total)} net | ${secTxt}`;
+                const meta = [
+                    diffTxt(e.difficulty) ? `Zorluk:${diffTxt(e.difficulty)}` : '',
+                    timeTxt(e.timeStatus) ? timeTxt(e.timeStatus) : '',
+                    e.endBlanks ? `SonBoş:${e.endBlanks}` : ''
+                ].filter(Boolean).join(', ');
+                return `- [${e.type}] ${e.date} ${e.name}: Toplam ${fmtNet(e.total)} net${meta ? ' (' + meta + ')' : ''} | ${secTxt}`;
             };
 
             if (examAiMode === 'single') {
@@ -8389,7 +8961,7 @@
                     const exTopics = targetExam.topics || [];
                     L.push('', '## Bu Denemede Kaçırılan Konular');
                     L.push(exTopics.length
-                        ? exTopics.map(t => `- ${t.subject} / ${t.topic}: ${t.count || 1} soru${t.wrong || t.blank ? ` (${t.wrong || 0}Y, ${t.blank || 0}B)` : ''}`).join('\n')
+                        ? exTopics.map(t => `- ${t.subject} / ${t.topic}: ${t.count || 1} soru${t.wrong || t.blank ? ` (${t.wrong || 0}Y, ${t.blank || 0}B)` : ' (Y/B ayrımı yok)'}`).join('\n')
                         : 'Bu denemede konu etiketi girilmemiş.');
                 }
             } else {
@@ -8400,7 +8972,7 @@
                 if (aytRecent.length) L.push('AYT (eskiden yeniye):', ...aytRecent.map(formatExamLine));
             }
 
-            // Eksik Konular özeti
+            // 5. Eksik Konular (Gerçek 80/20 puanı + ÖSYM ağırlığı + Hedef açığıyla)
             let topicsForPrompt = activeTopics.slice(0, 22);
             if (examAiFocusTopics && Array.isArray(examAiFocusTopics.items) && examAiFocusTopics.items.length) {
                 topicsForPrompt = examAiFocusTopics.items.slice(0, 22);
@@ -8409,25 +8981,33 @@
                 if (subItems.length) topicsForPrompt = subItems.slice(0, 20);
             }
 
-            L.push('', '## Eksik & Yanlış Konular (Öncelik Sıralı)');
+            L.push('', '## Eksik & Yanlış Konular (80/20 Öncelik Sıralı: ÖSYM Ağırlığı + Hedef Açığı Dahil)');
             if (topicsForPrompt.length) {
                 topicsForPrompt.forEach(t => {
-                    const wb = t.hasWB ? `, ${t.wrongTotal}Y/${t.blankTotal}B` : '';
+                    const wb = t.hasWB ? `, ${t.wrongTotal}Y/${t.blankTotal}B` : ', Y/B ayrımı yok';
                     const st = t.currState ? ` | Müfredat: K:${t.currState.konu ? '✓' : '✗'} S:${t.currState.soru ? '✓' : '✗'} T:${t.currState.tekrar ? '✓' : '✗'}` : '';
+                    const osymTxt = t.osymWeight ? `ÖSYM ~${t.osymWeight.questions} soru/yıl (${t.osymWeight.tier})` : '';
+                    const gapTxt = (t.targetGap !== null) ? `Hedef farkı ${t.targetGap > 0 ? '+' : ''}${t.targetGap}` : '';
                     const flags = [
                         t.regressed ? 'KAPATILMIŞTI-TEKRAR KAÇTI' : '',
                         t.isChronic ? 'KRONİK' : '',
                         t.inLatestExam ? 'SON DENEMEDE' : '',
-                        t.openErrors ? `${t.openErrors} açık hata defteri sorusu` : '',
+                        t.openErrors ? `${t.openErrors} açık hata` : '',
                         t.spaced ? 'tekrarda' : ''
                     ].filter(Boolean).join(', ');
-                    L.push(`- ${t.subject} / ${t.topic}: ${t.totalMisses} soru (${t.examCount} deneme${wb})${flags ? ' [' + flags + ']' : ''}${st}`);
+                    L.push(`- [80/20:${t.priorityScore}] ${t.subject} / ${t.topic}: ${t.totalMisses} soru (${t.examCount} deneme${wb}) | ${osymTxt}${gapTxt ? ' · ' + gapTxt : ''}${flags ? ' [' + flags + ']' : ''}${st}`);
                 });
             } else {
                 L.push('Henüz denemelerden kayıtlı eksik konu yok.');
             }
 
-            // YÖK Atlas hedef kıyas özeti
+            if (resolvedTopics.length) {
+                const verN = resolvedTopics.filter(x => x.verification === 'verified').length;
+                const unvN = resolvedTopics.filter(x => x.verification === 'unverified').length;
+                L.push(`Kapatılmış konular: ${resolvedTopics.length} toplam (${verN} denemede doğrulandı, ${unvN} henüz yeni denemede test edilmedi).`);
+            }
+
+            // 6. YÖK Atlas hedef kıyas özeti
             if (Array.isArray(atlasTargets) && atlasTargets.length && typeof computeUserExamAverages === 'function') {
                 const avgs = computeUserExamAverages();
                 const topTargets = atlasTargets.filter(t => t.nets).slice(0, 3);
@@ -8447,6 +9027,64 @@
             return L.join('\n');
         }
 
+        /* --- Yapılandırılmış JSON Çıktı Ayrıştırıcısı (+ Eski Markdown Kayıtlar İçin Geriye Dönük Uyumluluk) --- */
+        function parseExamAiStructured(rawText, baseDateIso) {
+            try {
+                const obj = edesisExtractJson(rawText);
+                if (!obj || typeof obj !== 'object') return null;
+                const summary = typeof obj.summary === 'string' ? obj.summary.trim() : '';
+                const memoryCheck = typeof obj.memoryCheck === 'string' ? obj.memoryCheck.trim() : '';
+                const priorityTopics = (Array.isArray(obj.priorityTopics) ? obj.priorityTopics : [])
+                    .filter(x => x && (x.topic || x.subject))
+                    .slice(0, 6)
+                    .map(x => ({
+                        subject: edesisMapSubject(x.subject, 'TYT') || guessRoadmapSubject((x.subject || '') + ' ' + (x.topic || '')),
+                        topic: String(x.topic || '').trim().slice(0, 90),
+                        rootCause: String(x.rootCause || 'Genel').trim().slice(0, 32),
+                        osymNote: String(x.osymNote || '').trim().slice(0, 220),
+                        actionHint: String(x.actionHint || '').trim().slice(0, 220)
+                    }));
+                const strategyNotes = (Array.isArray(obj.strategyNotes) ? obj.strategyNotes : [])
+                    .map(s => String(s || '').trim())
+                    .filter(Boolean)
+                    .slice(0, 6);
+                const plan = (Array.isArray(obj.plan) ? obj.plan : [])
+                    .filter(x => x && x.title)
+                    .slice(0, 6)
+                    .map((x, idx) => {
+                        const subj = edesisMapSubject(x.subject, 'TYT') || guessRoadmapSubject((x.subject || '') + ' ' + (x.title || ''));
+                        const dayOffset = Number.isFinite(Number(x.dayOffset))
+                            ? Math.max(0, Math.min(6, Math.round(Number(x.dayOffset))))
+                            : Math.min(6, idx);
+                        const durationMin = Math.max(15, Math.min(180, Math.round(Number(x.durationMin) || 45)));
+                        const prio = ['high', 'medium', 'low'].includes(String(x.priority || '').toLowerCase())
+                            ? String(x.priority).toLowerCase()
+                            : (idx < 2 ? 'high' : 'medium');
+                        const tDate = aiPlanTargetDate(baseDateIso, dayOffset);
+                        return {
+                            subject: subj,
+                            title: String(x.title || '').trim().slice(0, 150),
+                            dayOffset,
+                            targetDate: formatDateString(tDate),
+                            durationMin,
+                            priority: prio
+                        };
+                    });
+                const spacedTopics = (Array.isArray(obj.spacedTopics) ? obj.spacedTopics : [])
+                    .filter(x => x && x.topic)
+                    .slice(0, 6)
+                    .map(x => ({
+                        subject: edesisMapSubject(x.subject, 'TYT') || guessRoadmapSubject((x.subject || '') + ' ' + (x.topic || '')),
+                        topic: String(x.topic || '').trim().slice(0, 90),
+                        note: String(x.note || '').trim().slice(0, 140)
+                    }));
+                if (!summary && !plan.length && !priorityTopics.length) return null;
+                return { summary, memoryCheck, priorityTopics, strategyNotes, plan, spacedTopics };
+            } catch (e) {
+                return null;
+            }
+        }
+
         function extractExamAiPlanItems(text) {
             const idx = (text || '').search(/^#{1,4}\s*Somut Çalışma Planı/mi);
             if (idx < 0) return [];
@@ -8459,7 +9097,7 @@
                     if (clean.length >= 6) {
                         const subject = guessRoadmapSubject(clean);
                         const title = clean.replace(new RegExp('^' + subject + '\\s*[:\\-–—]\\s*', 'i'), '').trim() || clean;
-                        out.push({ subject, title: title.slice(0, 140), raw: clean });
+                        out.push({ subject, title: title.slice(0, 140), dayOffset: out.length % 6, durationMin: 45, priority: 'medium', raw: clean });
                     }
                 }
             }
@@ -8486,32 +9124,97 @@
                             topic = parts.slice(1).join(' - ').trim();
                         }
                     }
-                    if (topic.length >= 3) out.push({ subject, topic: topic.slice(0, 90) });
+                    if (topic.length >= 3) out.push({ subject, topic: topic.slice(0, 90), note: '' });
                 }
             }
             return out.slice(0, 6);
         }
 
+        function addExamAiRecToPlanner(idx) {
+            const rec = examAiShownRecs[idx];
+            const activeRep = examAiAnalyses.find(a => a.id === examAiShownId);
+            if (!rec) return;
+            const st = getAiPlanItemStatus(activeRep ? activeRep.id : null, rec);
+            if (st.inPlanner) {
+                showToast({ title: 'Bu görev zaten planda', body: `${rec.title} (${formatDateForDisplay(st.plannedDate)})`, tab: 'planner' });
+                return;
+            }
+            tplList();
+            const targetDate = rec.targetDate || formatDateString(aiPlanTargetDate(activeRep ? activeRep.date : null, rec.dayOffset));
+            if (!plannerData.days[targetDate]) plannerData.days[targetDate] = [];
+            const taskObj = {
+                id: Date.now() + idx,
+                subject: rec.subject || 'Genel',
+                text: rec.title,
+                completed: false,
+                sec: 0
+            };
+            if (rec.durationMin) taskObj.estMin = rec.durationMin;
+            if (activeRep) taskObj.aiAnalysisId = activeRep.id;
+            plannerData.days[targetDate].push(taskObj);
+            savePlanner();
+            renderPlanner();
+            renderExamAiView();
+            showToast({
+                title: 'Haftalık Plana eklendi',
+                body: `${aiPlanDayLabel(parseDateStr(targetDate))} · ${rec.subject} (${rec.durationMin || 45} dk)`,
+                tab: 'planner'
+            });
+        }
+
+        function distributeAllExamAiToPlanner() {
+            const activeRep = examAiAnalyses.find(a => a.id === examAiShownId);
+            tplList();
+            let added = 0;
+            examAiShownRecs.forEach((rec, idx) => {
+                const st = getAiPlanItemStatus(activeRep ? activeRep.id : null, rec);
+                if (st.inPlanner || st.completed) return;
+                const targetDate = rec.targetDate || formatDateString(aiPlanTargetDate(activeRep ? activeRep.date : null, rec.dayOffset));
+                if (!plannerData.days[targetDate]) plannerData.days[targetDate] = [];
+                const taskObj = {
+                    id: Date.now() + idx * 7,
+                    subject: rec.subject || 'Genel',
+                    text: rec.title,
+                    completed: false,
+                    sec: 0
+                };
+                if (rec.durationMin) taskObj.estMin = rec.durationMin;
+                if (activeRep) taskObj.aiAnalysisId = activeRep.id;
+                plannerData.days[targetDate].push(taskObj);
+                added++;
+            });
+            if (!added) { showToast({ title: 'Tüm görevler zaten planda', tab: 'planner' }); return; }
+            savePlanner();
+            renderPlanner();
+            renderExamAiView();
+            triggerConfetti('small');
+            showToast({ title: `${added} görev günlere ve sürelere göre dağıtıldı`, body: 'Haftalık Planda görebilirsin.', tab: 'planner' });
+        }
+
         function addExamAiRecToRoadmap(idx) {
             const rec = examAiShownRecs[idx];
+            const activeRep = examAiAnalyses.find(a => a.id === examAiShownId);
             if (!rec) return;
-            if (isWeeklyRecInRoadmap(rec)) {
+            const st = getAiPlanItemStatus(activeRep ? activeRep.id : null, rec);
+            if (st.inRoadmap) {
                 showToast({ title: 'Bu öneri zaten yapılacaklarda', body: rec.title, tab: 'roadmap' });
                 return;
             }
+            const eff = (rec.durationMin || 45) <= 30 ? 'short' : ((rec.durationMin || 45) >= 75 ? 'heavy' : 'medium');
             roadmapData.unshift({
                 id: Date.now() + idx,
-                group: 'week',
+                group: rec.priority === 'high' ? 'urgent' : 'week',
                 subject: rec.subject || 'Genel',
                 title: rec.title,
-                note: 'AI Deneme Koçundan eklendi',
-                effort: 'medium',
+                note: `AI Deneme Koçundan eklendi${rec.durationMin ? ' · ~' + rec.durationMin + ' dk' : ''}`,
+                effort: eff,
                 target: 1,
                 current: 0,
                 completed: false,
-                starred: false,
+                starred: rec.priority === 'high',
                 carriedOver: false,
                 carryCount: 0,
+                aiAnalysisId: activeRep ? activeRep.id : null,
                 createdAt: formatDateString(new Date())
             });
             saveRoadmapData();
@@ -8522,22 +9225,26 @@
         }
 
         function addAllExamAiRecsToRoadmap() {
+            const activeRep = examAiAnalyses.find(a => a.id === examAiShownId);
             let added = 0;
             examAiShownRecs.forEach((rec, idx) => {
-                if (isWeeklyRecInRoadmap(rec)) return;
+                const st = getAiPlanItemStatus(activeRep ? activeRep.id : null, rec);
+                if (st.inRoadmap) return;
+                const eff = (rec.durationMin || 45) <= 30 ? 'short' : ((rec.durationMin || 45) >= 75 ? 'heavy' : 'medium');
                 roadmapData.unshift({
                     id: Date.now() + idx,
-                    group: 'week',
+                    group: rec.priority === 'high' ? 'urgent' : 'week',
                     subject: rec.subject || 'Genel',
                     title: rec.title,
-                    note: 'AI Deneme Koçundan eklendi',
-                    effort: 'medium',
+                    note: `AI Deneme Koçundan eklendi${rec.durationMin ? ' · ~' + rec.durationMin + ' dk' : ''}`,
+                    effort: eff,
                     target: 1,
                     current: 0,
                     completed: false,
-                    starred: false,
+                    starred: rec.priority === 'high',
                     carriedOver: false,
                     carryCount: 0,
+                    aiAnalysisId: activeRep ? activeRep.id : null,
                     createdAt: formatDateString(new Date())
                 });
                 added++;
@@ -8547,13 +9254,13 @@
             renderRoadmap();
             renderToday();
             renderExamAiView();
-            showToast({ title: `${added} öneri Bu Haftaya eklendi`, tab: 'roadmap' });
+            showToast({ title: `${added} öneri Yapılacaklara eklendi`, tab: 'roadmap' });
         }
 
         function addExamAiTopicToSpaced(idx) {
             const it = examAiShownSpaced[idx];
             if (!it) return;
-            addTopicToSpaced(it.subject, it.topic);
+            addTopicToSpaced(it.subject, it.topic, it.note || '');
             renderExamAiView();
         }
 
@@ -8568,6 +9275,59 @@
             if (examAiShownId === id) examAiShownId = examAiAnalyses.length ? examAiAnalyses[0].id : null;
             saveExamAiAnalyses();
             renderExamAiView();
+        }
+
+        /* --- Takip Sohbeti (Analiz Sonrası Koça Soru Sorma) --- */
+        async function askExamAiFollowUp() {
+            if (examAiFollowUpBusy || examAiBusy) return;
+            const activeRep = examAiAnalyses.find(a => a.id === examAiShownId);
+            if (!activeRep) return;
+            const inp = document.getElementById('examAiFollowUpInput');
+            const q = (inp?.value || '').trim();
+            if (!q) { if (inp) inp.focus(); return; }
+            if (!hasAnyAiKey()) { openAiSettingsModal(); return; }
+
+            if (!Array.isArray(activeRep.followUps)) activeRep.followUps = [];
+            activeRep.followUps.push({ role: 'user', text: q, date: new Date().toISOString() });
+            if (inp) inp.value = '';
+            examAiFollowUpBusy = true;
+            saveExamAiAnalyses();
+            renderExamAiView();
+
+            try {
+                // İlk bağlam: analiz özeti + öğrenci verisinin kompakt hali + sohbet geçmişi
+                const baseCtx = activeRep.contextSnapshot || buildExamAiPayload();
+                const repSummary = activeRep.structured
+                    ? JSON.stringify(activeRep.structured)
+                    : (activeRep.text || '');
+                const msgs = [
+                    { role: 'user', text: `Öğrenci verisi özeti:\n${baseCtx.slice(0, 4500)}` },
+                    { role: 'assistant', text: `Hazırlanan önceki analiz:\n${repSummary.slice(0, 3500)}` }
+                ];
+                activeRep.followUps.slice(-8).forEach(m => {
+                    msgs.push({ role: m.role === 'assistant' ? 'assistant' : 'user', text: m.text });
+                });
+
+                const res = await callAI('exam', EXAM_AI_FOLLOWUP_SYSTEM, [{ type: 'text', text: q }], { messages: msgs });
+                if (!res.text) throw new Error('Boş yanıt alındı');
+                activeRep.followUps.push({ role: 'assistant', text: res.text, model: res.model, date: new Date().toISOString() });
+                activeRep.followUps = activeRep.followUps.slice(-16);
+                saveExamAiAnalyses();
+            } catch (err) {
+                console.error('Koç takip sorusu hatası:', err);
+                activeRep.followUps.push({
+                    role: 'assistant',
+                    text: '⚠️ Yanıt alınamadı: ' + aiErrorText(err) + (err && err.message ? ' (' + err.message + ')' : ''),
+                    isError: true,
+                    date: new Date().toISOString()
+                });
+                saveExamAiAnalyses();
+            } finally {
+                examAiFollowUpBusy = false;
+                renderExamAiView();
+                const chatBox = document.getElementById('examAiChatList');
+                if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+            }
         }
 
         async function runExamAiCoach() {
@@ -8592,10 +9352,12 @@
             renderExamAiView();
             try {
                 const promptText = buildExamAiPayload();
-                const res = await callAI('exam', EXAM_AI_SYSTEM, [{ type: 'text', text: promptText }]);
+                const res = await callAI('exam', EXAM_AI_SYSTEM, [{ type: 'text', text: promptText }], { jsonMode: true });
                 if (!res.text) throw new Error('Boş yanıt alındı');
+                const nowIso = new Date().toISOString();
+                const structured = parseExamAiStructured(res.text, nowIso);
                 const modeLabels = {
-                    topics: examAiFocusTopics ? `Eksik Konu · ${examAiFocusTopics.label}` : 'Eksik Konu Kök Neden Analizi',
+                    topics: examAiFocusTopics ? `Eksik Konu · ${examAiFocusTopics.label}` : 'Eksik Konu 80/20 Analizi',
                     trend: 'Genel Net & Trend Koçluğu',
                     single: (() => {
                         const ex = examData.find(e => String(e.id) === String(examAiSelectedExamId)) || examData[examData.length - 1];
@@ -8605,13 +9367,16 @@
                 };
                 const entry = {
                     id: Date.now(),
-                    date: new Date().toISOString(),
+                    date: nowIso,
                     mode: examAiMode,
                     title: modeLabels[examAiMode] || 'Deneme Analizi',
                     model: res.model,
                     provider: res.provider,
                     examCount: examData.length,
-                    text: res.text
+                    structured: structured || null,
+                    text: res.text,
+                    contextSnapshot: promptText.slice(0, 4500),
+                    followUps: []
                 };
                 examAiAnalyses.unshift(entry);
                 examAiAnalyses = examAiAnalyses.slice(0, 12);
@@ -8632,6 +9397,7 @@
             const root = document.getElementById('examAiRoot');
             if (!root) return;
 
+            const prevFollowVal = document.getElementById('examAiFollowUpInput')?.value || '';
             const allSorted = (Array.isArray(examData) ? examData : []).slice().sort((a, b) => new Date(b.date) - new Date(a.date));
             if (!examAiSelectedExamId && allSorted.length) examAiSelectedExamId = allSorted[0].id;
             const topicAgg = collectExamMissingTopics({ type: 'ALL', window: 10 });
@@ -8642,10 +9408,10 @@
             const activeRep = examAiAnalyses.find(a => a.id === examAiShownId) || null;
 
             const modes = [
-                { id: 'topics', ic: '🎯', title: 'Eksik Konu Analizi', sub: 'Kronik eksikleri 80/20 kuralıyla önceliklendirir' },
-                { id: 'trend',  ic: '📈', title: 'Net & Trend Koçluğu', sub: 'Son denemeler, yanlış/boş dengesi ve YÖK Atlas kıyası' },
-                { id: 'single', ic: '🔍', title: 'Tek Deneme İncele', sub: 'Seçtiğin denemeyi ortalamanla kıyaslar, 3 günlük plan çıkarır' },
-                { id: 'custom', ic: '💬', title: 'Koça Özel Soru', sub: 'Tüm deneme verinle birlikte istediğin soruyu sor' }
+                { id: 'topics', ic: '🎯', title: 'Eksik Konu 80/20', sub: 'ÖSYM ağırlığı + hedef açığıyla en yüksek getirili konular' },
+                { id: 'trend',  ic: '📈', title: 'Net & Süre Koçluğu', sub: 'Hazır istatistik, dalgalanma, süre ve YÖK Atlas kıyası' },
+                { id: 'single', ic: '🔍', title: 'Tek Deneme İncele', sub: 'Seçtiğin denemeyi ortalamanla kıyaslar, tarihli plan çıkarır' },
+                { id: 'custom', ic: '💬', title: 'Koça Özel Soru', sub: 'Tüm veri, çalışma süresi ve hafızayla birlikte özel soru sor' }
             ];
 
             const focusBanner = examAiFocusTopics
@@ -8666,13 +9432,13 @@
 
             const customBox = examAiMode === 'custom' ? `
                 <div class="ex-ai-extra">
-                    <label for="examAiCustomInput">Koça ne sormak istiyorsun? (Deneme ve eksik konu verilerin otomatik eklenir)</label>
+                    <label for="examAiCustomInput">Koça ne sormak istiyorsun? (İstatistik, çalışma süresi, hafıza ve eksik konular otomatik eklenir)</label>
                     <textarea id="examAiCustomInput" rows="3" placeholder="Örn: AYT Fizik'te aynı konulardan kaçırıyorum, 1 haftalık tekrar kampı çıkar..." oninput="examAiCustomPrompt=this.value">${escapeHtml(examAiCustomPrompt)}</textarea>
                 </div>` : '';
 
             let resultHtml = '';
             if (examAiBusy) {
-                resultHtml = `<div class="ex-ai-result-card"><div class="ai-loading"><div class="ai-spinner"></div><div>Denemelerin ve eksik konuların analiz ediliyor… Bu yaklaşık 15–35 saniye sürer.</div></div></div>`;
+                resultHtml = `<div class="ex-ai-result-card"><div class="ai-loading"><div class="ai-spinner"></div><div>Önceden hesaplanan istatistiklerin, çalışma süren, önceki planın ve eksik konuların analiz ediliyor…</div></div></div>`;
             } else if (lastError) {
                 resultHtml = `
                     <div class="ex-ai-result-card">
@@ -8683,9 +9449,21 @@
                         </div>
                     </div>`;
             } else if (activeRep) {
-                examAiShownRecs = extractExamAiPlanItems(activeRep.text);
-                examAiShownSpaced = extractExamAiSpacedItems(activeRep.text);
-                const unaddedRecs = examAiShownRecs.filter(r => !isWeeklyRecInRoadmap(r)).length;
+                const stObj = activeRep.structured || parseExamAiStructured(activeRep.text, activeRep.date);
+                examAiShownRecs = stObj
+                    ? (stObj.plan || []).map(p => Object.assign({}, p, {
+                        targetDate: p.targetDate || formatDateString(aiPlanTargetDate(activeRep.date, p.dayOffset))
+                    }))
+                    : extractExamAiPlanItems(activeRep.text);
+                examAiShownSpaced = stObj
+                    ? (stObj.spacedTopics || [])
+                    : extractExamAiSpacedItems(activeRep.text);
+
+                const unaddedPlanner = examAiShownRecs.filter(r => {
+                    const s = getAiPlanItemStatus(activeRep.id, r);
+                    return !s.inPlanner && !s.completed;
+                }).length;
+                const unaddedRoadmap = examAiShownRecs.filter(r => !getAiPlanItemStatus(activeRep.id, r).inRoadmap).length;
                 const when = new Date(activeRep.date).toLocaleDateString('tr-TR') + ' ' + new Date(activeRep.date).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
                 const histSelect = examAiAnalyses.length > 1 ? `
@@ -8693,19 +9471,71 @@
                         ${examAiAnalyses.map(a => `<option value="${a.id}" ${a.id === activeRep.id ? 'selected' : ''}>${new Date(a.date).toLocaleDateString('tr-TR')} · ${escapeHtml(a.title.slice(0, 40))}</option>`).join('')}
                     </select>` : '';
 
+                let bodyContentHtml = '';
+                if (stObj) {
+                    const prioHtml = (stObj.priorityTopics || []).length ? `
+                        <div class="ex-ai-section">
+                            <h4>🎯 Öncelikli Eksik Konular (80/20)</h4>
+                            <div class="ex-ai-prio-list">
+                                ${stObj.priorityTopics.map(pt => {
+                                    const sc = getSubjectColor(pt.subject);
+                                    return `<div class="ex-ai-prio-item" style="border-left:3px solid ${sc.color};">
+                                        <div class="ex-ai-prio-top">
+                                            <span><b class="tk-sub" style="color:${sc.color}; background:${sc.bg};">${escapeHtml(subjectAbbr(pt.subject))}</b><b>${escapeHtml(pt.topic)}</b></span>
+                                            <span class="ex-ai-cause-pill">${escapeHtml(pt.rootCause || 'Teşhis')}</span>
+                                        </div>
+                                        ${pt.osymNote ? `<div class="ex-ai-prio-note">${escapeHtml(pt.osymNote)}</div>` : ''}
+                                        ${pt.actionHint ? `<div class="ex-ai-prio-act">→ ${escapeHtml(pt.actionHint)}</div>` : ''}
+                                    </div>`;
+                                }).join('')}
+                            </div>
+                        </div>` : '';
+
+                    const stratHtml = (stObj.strategyNotes || []).length ? `
+                        <div class="ex-ai-section">
+                            <h4>📊 Hata, Süre &amp; Strateji Analizi</h4>
+                            <ul class="ex-ai-strat-list">
+                                ${stObj.strategyNotes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}
+                            </ul>
+                        </div>` : '';
+
+                    bodyContentHtml = `
+                        ${stObj.memoryCheck ? `<div class="ex-ai-memory-box"><b>🧠 Koç Hafızası (Önceki Plan Takibi)</b><div>${escapeHtml(stObj.memoryCheck)}</div></div>` : ''}
+                        <div class="ex-ai-section">
+                            <h4>📌 Durum Özeti &amp; Ana Teşhis</h4>
+                            <p>${escapeHtml(stObj.summary)}</p>
+                        </div>
+                        ${prioHtml}
+                        ${stratHtml}`;
+                } else {
+                    bodyContentHtml = `<div class="ai-result">${renderMiniMarkdown(activeRep.text)}</div>`;
+                }
+
                 const recsBlock = examAiShownRecs.length ? `
                     <div class="weekly-recs">
                         <div class="weekly-recs-head">
-                            <span>🗺️ Çalışma Planını Yapılacaklara Aktar</span>
-                            ${unaddedRecs > 1 ? `<button type="button" class="link-btn" onclick="addAllExamAiRecsToRoadmap()">+ Tümünü Haftaya Ekle (${unaddedRecs})</button>` : ''}
+                            <span>📅 Tarihli &amp; Süreli Çalışma Planı</span>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                ${unaddedPlanner > 0 ? `<button type="button" class="rm-submit-btn" style="padding:5px 11px; font-size:12px; min-height:30px;" onclick="distributeAllExamAiToPlanner()">📅 Tümünü Günlere Dağıt (${unaddedPlanner})</button>` : ''}
+                                ${unaddedRoadmap > 0 ? `<button type="button" class="link-btn" onclick="addAllExamAiRecsToRoadmap()">🗺️ Tümünü Yapılacaklara (${unaddedRoadmap})</button>` : ''}
+                            </div>
                         </div>
                         ${examAiShownRecs.map((rec, i) => {
                             const sc = getSubjectColor(rec.subject);
-                            const added = isWeeklyRecInRoadmap(rec);
-                            return `<div class="weekly-rec-row">
+                            const st = getAiPlanItemStatus(activeRep.id, rec);
+                            const dayLbl = rec.targetDate ? aiPlanDayLabel(parseDateStr(rec.targetDate)) : aiPlanDayLabel(aiPlanTargetDate(activeRep.date, rec.dayOffset));
+                            const prioTag = rec.priority === 'high' ? '<span class="ex-sev-pill critical" style="font-size:10.5px;">Öncelikli</span>' : '';
+                            return `<div class="weekly-rec-row ex-ai-plan-row ${st.completed ? 'is-done' : ''}">
                                 <b class="tk-sub" style="color:${sc.color}; background:${sc.bg}; margin-right:0;">${escapeHtml(subjectAbbr(rec.subject))}</b>
+                                <span class="ex-ai-day-pill">📅 ${escapeHtml(dayLbl)}</span>
+                                <span class="ex-ai-dur-pill">⏱ ${rec.durationMin || 45} dk</span>
+                                ${prioTag}
                                 <span class="weekly-rec-txt">${escapeHtml(rec.title)}</span>
-                                ${added ? '<span class="link-chip">✓ Listede</span>' : `<button type="button" class="link-btn" onclick="addExamAiRecToRoadmap(${i})">+ Yapılacaklara Ekle</button>`}
+                                <div class="ex-ai-plan-acts">
+                                    ${st.completed
+                                        ? '<span class="ex-ai-done-chip">✅ Tamamlandı</span>'
+                                        : `${st.inPlanner ? '<span class="link-chip">✓ Planda</span>' : `<button type="button" class="link-btn" onclick="addExamAiRecToPlanner(${i})">+ Plana</button>`}${st.inRoadmap ? '<span class="link-chip">✓ Hedefte</span>' : `<button type="button" class="link-btn" onclick="addExamAiRecToRoadmap(${i})">+ Hedef</button>`}`}
+                                </div>
                             </div>`;
                         }).join('')}
                     </div>` : '';
@@ -8717,43 +9547,67 @@
                             const inSp = (spacedData || []).some(x => x.subject === sp.subject && normTopic(x.topic) === normTopic(sp.topic));
                             return inSp
                                 ? `<span class="link-chip">✓ ${escapeHtml(sp.topic)}</span>`
-                                : `<button type="button" class="link-btn" onclick="addExamAiTopicToSpaced(${i})">+ ${escapeHtml(sp.subject)} · ${escapeHtml(sp.topic)}</button>`;
+                                : `<button type="button" class="link-btn" title="${escapeHtml(sp.note || '')}" onclick="addExamAiTopicToSpaced(${i})">+ ${escapeHtml(sp.subject)} · ${escapeHtml(sp.topic)}</button>`;
                         }).join('')}
                     </div>` : '';
+
+                const followUps = Array.isArray(activeRep.followUps) ? activeRep.followUps : [];
+                const chatBlock = `
+                    <div class="ex-ai-chat">
+                        <div class="ex-ai-chat-head">💬 Koça Takip Sorusu Sor <small>(bu analiz ve plan üzerinde sohbete devam et)</small></div>
+                        ${followUps.length ? `
+                            <div class="ex-ai-chat-list" id="examAiChatList">
+                                ${followUps.map(m => `
+                                    <div class="ex-ai-chat-msg ${m.role === 'user' ? 'is-user' : 'is-ai'} ${m.isError ? 'is-err' : ''}">
+                                        <div class="ex-ai-chat-who">${m.role === 'user' ? 'Sen' : '🤖 Koç'}</div>
+                                        <div class="ai-result">${m.role === 'user' ? escapeHtml(m.text) : renderMiniMarkdown(m.text)}</div>
+                                    </div>`).join('')}
+                                ${examAiFollowUpBusy ? '<div class="ex-ai-chat-msg is-ai"><div class="ai-loading" style="padding:6px 0;"><div class="ai-spinner"></div><div>Koç yanıtlıyor…</div></div></div>' : ''}
+                            </div>` : ''}
+                        <div class="ex-ai-chat-input-row">
+                            <input type="text" id="examAiFollowUpInput" value="${escapeHtml(prevFollowVal)}" placeholder="Örn: Salı günüm dolu, planı 5 güne sıkıştır veya Optik yerine Çembersel'i öne al..." onkeypress="if(event.key==='Enter'){ event.preventDefault(); askExamAiFollowUp(); }" ${examAiFollowUpBusy ? 'disabled' : ''}>
+                            <button type="button" class="rm-submit-btn" style="min-height:36px; padding:6px 14px;" onclick="askExamAiFollowUp()" ${examAiFollowUpBusy ? 'disabled' : ''}>${examAiFollowUpBusy ? '⏳' : 'Gönder'}</button>
+                        </div>
+                    </div>`;
 
                 resultHtml = `
                     <div class="ex-ai-result-card">
                         <div class="ex-ai-res-head">
                             <div>
                                 <div class="ex-card-title">${escapeHtml(activeRep.title)}</div>
-                                <div class="ex-card-sub">${escapeHtml(aiModelLabel(activeRep.model || ''))} · ${when}</div>
+                                <div class="ex-card-sub">${escapeHtml(aiModelLabel(activeRep.model || ''))} · ${when}${stObj ? ' · Yapılandırılmış Plan' : ''}</div>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                                 ${histSelect}
                                 <button type="button" class="delete-btn" onclick="deleteExamAiAnalysis(${activeRep.id})">Sil</button>
                             </div>
                         </div>
-                        <div class="ai-result">${renderMiniMarkdown(activeRep.text)}</div>
+                        ${bodyContentHtml}
                         ${recsBlock}
                         ${spacedBlock}
+                        ${chatBlock}
                     </div>`;
             } else {
                 resultHtml = `
                     <div class="ex-ai-empty-card">
                         <div style="font-size:26px;">🤖</div>
-                        <div style="font-weight:800; font-size:15px;">AI Deneme Koçu Hazır</div>
-                        <div style="font-size:13px; color:var(--subtext-color); max-width:500px; line-height:1.55;">
-                            Yukarıdan bir analiz modu seçip <b>Analizi Başlat</b>'a bastığında; denemelerindeki net değişimi, yanlış/boş dağılımı ve PDF'lerden gelen eksik konuların yapay zekâ tarafından incelenip tek tıkla <b>Yapılacaklar</b> ve <b>Tekrar Kartları</b>'na aktarılabilecek somut bir plana dönüştürülür.
+                        <div style="font-weight:800; font-size:15px;">Hafızalı AI Deneme Koçu Hazır</div>
+                        <div style="font-size:13px; color:var(--subtext-color); max-width:540px; line-height:1.55;">
+                            Koç artık <b>önceki analizini ve plan takibini</b>, <b>önceden hesaplanmış istatistikleri</b>, <b>son 14 gün çalışma süreni</b> ve <b>ÖSYM 80/20 ağırlıklarını</b> birlikte değerlendirir; yanıtı gün ve dakikalı JSON plan olarak döndürüp tek tıkla <b>Haftalık Plana</b> dağıtmanı sağlar.
                         </div>
                     </div>`;
             }
+
+            const memBadge = examAiAnalyses.length
+                ? ` · 🧠 Hafıza aktif (${examAiAnalyses.length} analiz)`
+                : '';
 
             root.innerHTML = `
                 <div class="ex-ai-control-card">
                     <div class="ex-ai-top">
                         <div>
                             <div class="ex-card-title">🤖 AI Deneme &amp; Eksik Konu Koçu</div>
-                            <div class="ex-card-sub">Kayıtlı ${allSorted.length} deneme · ${activeTopicsCount} aktif eksik konu (${chronicCount} kronik) bağlama otomatik dahil edilir</div>
+                            <div class="ex-card-sub">Kayıtlı ${allSorted.length} deneme · ${activeTopicsCount} aktif eksik konu (${chronicCount} kronik)${memBadge}</div>
                         </div>
                         <button type="button" class="link-btn" onclick="openAiSettingsModal()">⚙️ API Ayarları</button>
                     </div>
@@ -10085,7 +10939,14 @@
                         'anthropic-version': '2023-06-01',
                         'anthropic-dangerous-direct-browser-access': 'true'
                     },
-                    body: JSON.stringify({ model: model, max_tokens: 8192, system: system, messages: [{ role: 'user', content: content }] })
+                    body: JSON.stringify({
+                        model: model,
+                        max_tokens: 8192,
+                        system: system,
+                        messages: (opts && Array.isArray(opts.messages) && opts.messages.length)
+                            ? opts.messages.map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.text }))
+                            : [{ role: 'user', content: content }]
+                    })
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
@@ -10120,9 +10981,12 @@
             });
             const generationConfig = { maxOutputTokens: 8192 };
             if (opts && opts.jsonMode) generationConfig.responseMimeType = 'application/json';
+            const geminiContents = (opts && Array.isArray(opts.messages) && opts.messages.length)
+                ? opts.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }] }))
+                : [{ role: 'user', parts: parts }];
             const payload = {
                 systemInstruction: { parts: [{ text: system }] },
-                contents: [{ role: 'user', parts: parts }],
+                contents: geminiContents,
                 generationConfig: generationConfig
             };
 
@@ -10195,7 +11059,7 @@
             const model = getTaskModel(task, provider);
             let finalSystem = system;
             const profile = getAiCoachProfile();
-            if (profile && !(opts && opts.jsonMode)) {
+            if (profile && !(opts && opts.skipProfile)) {
                 finalSystem += '\n\n## Öğrenci Profili & Koçun Bilmesi Gerekenler (Öğrencinin Kendi Notu)\n'
                     + 'Aşağıdaki bilgileri tüm analiz ve önerilerinde mutlaka dikkate al, çalışma düzenine ve tercihlerine uygun tavsiyeler ver:\n'
                     + profile;
@@ -10540,7 +11404,7 @@
                         const aiRes = await callAI('edesis', EDESIS_PDF_SYSTEM, [
                             contentBlock,
                             { type: 'text', text: `Dosya adı: ${file.name}\nBu sınav sonuç karnesindeki tüm ders doğru/yanlışlarını ve varsa yanlış/boş konularını JSON olarak çıkar.` }
-                        ], { jsonMode: true });
+                        ], { jsonMode: true, skipProfile: true });
                         const rawText = aiRes.text;
                         const parsed = edesisExtractJson(rawText);
                         if (parsed && parsed.error) {
@@ -15938,6 +16802,118 @@ document.getElementById('pomoHours').addEventListener('input', updatePomoTimeFro
         gap: 8px;
         padding: 34px 20px;
     }
+    .ex-meta-grid {
+        display: grid;
+        grid-template-columns: 1.2fr 0.9fr 0.9fr;
+        gap: 6px;
+    }
+    .ex-meta-grid select, .ex-meta-grid input {
+        padding: 8px 6px !important;
+        font-size: 12.5px !important;
+        min-width: 0;
+    }
+    .ex-tag-warn {
+        color: #d97706 !important;
+        border-color: rgba(245,158,11,0.4) !important;
+        background: rgba(245,158,11,0.12) !important;
+    }
+    .ex-sev-pill.verified-partial { color: #0284c7; background: rgba(14,165,233,0.13); }
+    .ex-sev-pill.unverified { color: #d97706; background: rgba(245,158,11,0.13); }
+    body[data-theme="dark"] .ex-sev-pill.verified-partial { color: #38bdf8; }
+    body[data-theme="dark"] .ex-sev-pill.unverified { color: #fbbf24; }
+
+    .ex-ai-memory-box {
+        padding: 11px 13px;
+        border-radius: 10px;
+        background: rgba(var(--accent-rgb), 0.08);
+        border: 1px solid rgba(var(--accent-rgb), 0.28);
+        margin-bottom: 14px;
+        font-size: 13px;
+        line-height: 1.55;
+        color: var(--text-color);
+    }
+    .ex-ai-memory-box b { display: block; font-size: 12.5px; color: var(--accent-color); margin-bottom: 3px; }
+    .ex-ai-section { margin-bottom: 16px; }
+    .ex-ai-section h4 { font-size: 13.5px; font-weight: 800; color: var(--accent-color); margin: 0 0 8px; }
+    .ex-ai-section p { font-size: 13.5px; line-height: 1.65; color: var(--text-color); margin: 0; }
+    .ex-ai-prio-list { display: flex; flex-direction: column; gap: 8px; }
+    .ex-ai-prio-item {
+        background: var(--input-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+    .ex-ai-prio-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+    .ex-ai-cause-pill {
+        font-size: 11px;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--container-bg);
+        border: 1px solid var(--border-color);
+        color: var(--subtext-color);
+    }
+    .ex-ai-prio-note { font-size: 12.5px; color: var(--subtext-color); line-height: 1.45; }
+    .ex-ai-prio-act { font-size: 12.5px; font-weight: 600; color: var(--text-color); line-height: 1.45; }
+    .ex-ai-strat-list { padding-left: 18px; margin: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.55; color: var(--text-color); }
+
+    .ex-ai-plan-row.is-done { opacity: 0.65; }
+    .ex-ai-plan-row.is-done .weekly-rec-txt { text-decoration: line-through; }
+    .ex-ai-day-pill, .ex-ai-dur-pill {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: var(--container-bg);
+        border: 1px solid var(--border-color);
+        color: var(--text-color);
+        white-space: nowrap;
+    }
+    .ex-ai-dur-pill { color: var(--accent-color); border-color: rgba(var(--accent-rgb), 0.3); }
+    .ex-ai-plan-acts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-left: auto; }
+    .ex-ai-done-chip { font-size: 12px; font-weight: 700; color: #16a34a; }
+    body[data-theme="dark"] .ex-ai-done-chip { color: #4ade80; }
+
+    .ex-ai-chat {
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border-color);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .ex-ai-chat-head { font-size: 13px; font-weight: 800; color: var(--text-color); }
+    .ex-ai-chat-head small { font-weight: 500; color: var(--subtext-color); }
+    .ex-ai-chat-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 320px;
+        overflow-y: auto;
+        padding-right: 2px;
+    }
+    .ex-ai-chat-msg {
+        padding: 9px 12px;
+        border-radius: 10px;
+        font-size: 13px;
+        line-height: 1.55;
+        border: 1px solid var(--border-color);
+    }
+    .ex-ai-chat-msg.is-user {
+        background: rgba(var(--accent-rgb), 0.08);
+        border-color: rgba(var(--accent-rgb), 0.25);
+        align-self: flex-end;
+        max-width: 88%;
+    }
+    .ex-ai-chat-msg.is-ai { background: var(--input-bg); max-width: 96%; }
+    .ex-ai-chat-msg.is-err { border-color: rgba(225,29,72,0.35); color: var(--danger-color); }
+    .ex-ai-chat-who { font-size: 11px; font-weight: 800; color: var(--subtext-color); margin-bottom: 3px; }
+    .ex-ai-chat-input-row { display: flex; gap: 8px; align-items: center; }
+    .ex-ai-chat-input-row input { flex: 1; min-width: 0; padding: 8px 11px; font-size: 13px; }
 
     /* Deneme Geçmişi Kartları */
     .ex-history-list { display: flex; flex-direction: column; gap: 10px; }
